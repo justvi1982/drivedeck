@@ -26,9 +26,16 @@ import java.net.NetworkInterface
  *  - ps      {a: "play" | "pause"}            front → back: play or pause what's playing
  *  - vol     {v: 0-100} or {mute: true/false} front → back: volume
  *  - stop    {}                               front → back: stop playing
+ *  - mirror  {id, port}                       front → back, every few seconds while mirroring:
+ *            show the front screen. The back connects to the sender's address on [port]
+ *            (TCP) and gets an H.264 stream, see [MirrorStream]. Same id = same session.
+ *  - mirror-stop {id}                         front → back: stop showing the front screen
+ *
+ * Every received message gets "_from": the sender's IP address.
   */
 object Link {
     const val PORT = 47811
+    const val MIRROR_PORT = 47812
     const val ROLE_FRONT = "front"
     const val ROLE_BACK = "back"
 

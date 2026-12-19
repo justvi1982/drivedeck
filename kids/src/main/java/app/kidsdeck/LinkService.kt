@@ -49,6 +49,11 @@ class LinkService : Service() {
         @Volatile var dismissedVideo: String? = null
         /** A video that can't play embedded, so it was opened in the YouTube app instead. */
         @Volatile var inAppVideo: String? = null
+        /** A mirror session the kids closed with ✕ (or replaced by something else): don't reopen it. */
+        @Volatile var dismissedMirror = 0L
+        /** A mirror session that couldn't connect: wait a while before trying it again. */
+        @Volatile var mirrorFailedId = 0L
+        @Volatile var mirrorFailedAt = 0L
 
         private var instance: LinkService? = null
         private val listeners = CopyOnWriteArraySet<() -> Unit>()
@@ -137,12 +142,14 @@ class LinkService : Service() {
         val muted = am?.isStreamMute(AudioManager.STREAM_MUSIC) ?: false
         val player = PlayerActivity.current
         val what = when {
+            MirrorActivity.current != null -> "mirror"
             player != null && player.solo -> "yt-solo"
             player != null -> "yt-sync"
             inAppVideo != null -> "yt-sync"
             else -> openedPkg ?: ""
         }
         val playing = when {
+            MirrorActivity.current != null -> true
             player != null -> player.isPlaying
             else -> am?.isMusicActive ?: false
         }
@@ -173,6 +180,7 @@ class LinkService : Service() {
                 s.receive(packet)
                 val msg = Link.parse(packet) ?: continue
                 if (msg.optString("role") != Link.ROLE_FRONT) continue
+                msg.put("_from", packet.address?.hostAddress ?: "")
                 main.post { handle(msg) }
             } catch (e: Exception) {
                 if (!running) break
@@ -202,14 +210,21 @@ class LinkService : Service() {
         if (!Link.isFor(msg, Prefs.screenName(this))) return
 
         if (type == "yt") {
+            if (MirrorActivity.current != null) return
             onYouTubeAlong(msg)
+            return
+        }
+        if (type == "mirror") {
+            onMirror(msg)
             return
         }
         if (!firstTime(msg)) return
         when (type) {
-            "play" -> playOnOwn(msg.optString("v"), msg.optLong("p"))
-            "url" -> openUrl(msg.optString("url"), msg.optString("pkg"))
+            "mirror-stop" -> MirrorActivity.current?.finish()
+            "play" -> { closeMirror(); playOnOwn(msg.optString("v"), msg.optLong("p")) }
+            "url" -> { closeMirror(); openUrl(msg.optString("url"), msg.optString("pkg")) }
             "open" -> {
+                closeMirror()
                 val pkg = installedVariant(msg.optString("pkg"))
                 stopVideo()
                 openedPkg = pkg
@@ -218,6 +233,7 @@ class LinkService : Service() {
             "ps" -> playPause(msg.optString("a") == "play")
             "vol" -> setVolume(msg)
             "stop" -> {
+                closeMirror()
                 stopVideo()
                 MediaAccess.control(this, false, openedPkg)
             }
@@ -227,6 +243,42 @@ class LinkService : Service() {
 
     private fun installedVariant(pkg: String): String =
         if (pkg == Link.PRIME && !Apps.isInstalled(this, pkg) && Apps.isInstalled(this, Link.PRIME_TV)) Link.PRIME_TV else pkg
+
+    // ---------------------------------------------------------------- mirror
+
+    private var mirrorStarting = 0L
+    private var mirrorStartingAt = 0L
+
+    /** The front invites us to show its screen (repeated every few seconds while it lasts). */
+    private fun onMirror(msg: JSONObject) {
+        val id = msg.optLong("id")
+        val host = msg.optString("_from")
+        if (id == 0L || host.isBlank() || id == dismissedMirror) return
+        val now = SystemClock.elapsedRealtime()
+        if (id == mirrorFailedId && now - mirrorFailedAt < 20_000L) return
+        if (MirrorActivity.current?.sessionId == id) return
+        if (id == mirrorStarting && now - mirrorStartingAt < 6000L) return
+        mirrorStarting = id
+        mirrorStartingAt = now
+        stopVideo()
+        openedPkg = null
+        startActivity(
+            Intent(this, MirrorActivity::class.java)
+                .putExtra(MirrorActivity.EXTRA_HOST, host)
+                .putExtra(MirrorActivity.EXTRA_PORT, msg.optInt("port", Link.MIRROR_PORT))
+                .putExtra(MirrorActivity.EXTRA_ID, id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        )
+        main.postDelayed({ announceOnce() }, 800)
+    }
+
+    /** Something else was started from the front: stop showing the front screen. */
+    private fun closeMirror() {
+        MirrorActivity.current?.let {
+            dismissedMirror = it.sessionId
+            it.finish()
+        }
+    }
 
     // ---------------------------------------------------------------- YouTube
 

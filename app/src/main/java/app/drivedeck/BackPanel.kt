@@ -8,8 +8,11 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.media.MediaMetadata
+import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -44,6 +47,77 @@ object BackActions {
         if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(context)?.toString() else null
     } catch (e: Exception) {
         null
+    }
+
+    /** A link copied in the last two minutes, or null. */
+    private fun freshClipboardLink(context: Context): String? = try {
+        val cm = context.getSystemService(ClipboardManager::class.java)
+        val clip = cm?.primaryClip
+        val age = System.currentTimeMillis() - (clip?.description?.timestamp ?: 0L)
+        val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(context)?.toString() else null
+        if (age in 0..120_000L && Link.firstUrl(text) != null) text else null
+    } catch (e: Exception) {
+        null
+    }
+
+    /**
+     * The quick action (long-press on the screen button): a link copied just now goes to the
+     * back; otherwise whatever the YouTube app at the front is playing; otherwise the clipboard.
+     */
+    fun sendQuick(context: Context) {
+        RearLink.init(context)
+        val fresh = freshClipboardLink(context)
+        when {
+            fresh != null -> sendLink(context, fresh, backToYouTube = true)
+            RearLink.controllerFor(Link.YOUTUBE)?.metadata != null -> sendNowPlaying(context)
+            else -> sendLink(context, clipboardText(context), backToYouTube = true)
+        }
+    }
+
+    /**
+     * Sends what the YouTube app at the front is playing to the back, no link needed:
+     * looks the video up by its title, channel and length. Together: the back plays along
+     * from the same spot. Back only: the back takes over and the front pauses.
+     */
+    fun sendNowPlaying(context: Context, onSent: (() -> Unit)? = null) {
+        RearLink.init(context)
+        val c = RearLink.controllerFor(Link.YOUTUBE)
+        val meta = c?.metadata
+        val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        if (c == null || title.isNullOrBlank()) {
+            toast(context, context.getString(R.string.rear_no_youtube_front))
+            return
+        }
+        val channel = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
+        val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+        toast(context, context.getString(R.string.rear_looking_up))
+        val app = context.applicationContext
+        val main = Handler(Looper.getMainLooper())
+        Thread({
+            val id = YouTubeLookup.find(title, channel, duration)
+            main.post {
+                if (id == null) {
+                    Toast.makeText(app, R.string.rear_lookup_failed, Toast.LENGTH_LONG).show()
+                    return@post
+                }
+                val state = c.playbackState
+                var pos = state?.position ?: 0L
+                if (state != null && state.state == PlaybackState.STATE_PLAYING) {
+                    pos += ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong()
+                }
+                pos = pos.coerceAtLeast(0L)
+                val where = RearLink.targetedBacks().joinToString { niceName(it.name) }
+                if (RearLink.mode == RearLink.MODE_TOGETHER) {
+                    RearLink.playTogether(app, id, pos, title)
+                } else {
+                    RearLink.playSolo(app, id, pos)
+                    try { c.transportControls.pause() } catch (e: Exception) {}
+                }
+                toast(app, if (where.isBlank()) app.getString(R.string.rear_sent_searching) else app.getString(R.string.rear_sent, where))
+                onSent?.invoke()
+            }
+        }, "yt-lookup").start()
     }
 
     /**
@@ -133,6 +207,7 @@ class BackPanel(private val activity: Activity) {
     private lateinit var volumeLabel: TextView
     private lateinit var delaySection: LinearLayout
     private lateinit var delayLabel: TextView
+    private lateinit var mirrorBtn: TextView
     private var screenKey: String? = null
     private var modeKey: String? = null
     private var dragging = false
@@ -245,12 +320,42 @@ class BackPanel(private val activity: Activity) {
         volRow.addView(volumeLabel)
         left.addView(volRow)
 
-        // Right: start something, apps, Bluetooth delay.
+        // Right: mirror, start something, apps, Bluetooth delay.
+        right.addView(label(R.string.panel_mirror))
+        mirrorBtn = pill(activity.getString(R.string.panel_mirror_start), false) {
+            if (MirrorService.running) {
+                MirrorService.stop(activity)
+                BackActions.toast(activity, activity.getString(R.string.mirror_stopped))
+            } else if (RearLink.targetedBacks().isEmpty()) {
+                BackActions.toast(activity, activity.getString(R.string.panel_none))
+            } else {
+                // Android asks once per start ("Start now"); then the panel can close.
+                MirrorStartActivity.launch(activity)
+                dialog.dismiss()
+            }
+            handler.postDelayed({ render() }, 300)
+        }
+        right.addView(mirrorBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(4) })
+        right.addView(TextView(activity).apply {
+            setText(R.string.panel_mirror_hint)
+            setTextColor(color(R.color.text2))
+            textSize = 13f
+            setPadding(dp(4), dp(6), dp(4), 0)
+        })
+
         right.addView(label(R.string.panel_start))
-        right.addView(pill(activity.getString(R.string.panel_play_copied), true) {
+        right.addView(pill(activity.getString(R.string.panel_send_now_playing), true) {
+            BackActions.sendNowPlaying(activity) {
+                if (RearLink.mode == RearLink.MODE_TOGETHER) {
+                    dialog.dismiss()
+                    Apps.launch(activity, Link.YOUTUBE)
+                }
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(4) })
+        right.addView(pill(activity.getString(R.string.panel_play_copied), false) {
             if (BackActions.sendLink(activity, BackActions.clipboardText(activity), backToYouTube = true) &&
                 RearLink.mode == RearLink.MODE_TOGETHER) dialog.dismiss()
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(4) })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
         right.addView(pill(activity.getString(R.string.panel_front_player), false) {
             if (BackActions.playInFrontPlayer(activity, BackActions.clipboardText(activity))) dialog.dismiss()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
@@ -357,6 +462,11 @@ class BackPanel(private val activity: Activity) {
             volume.progress = vol
             volumeLabel.text = "$vol%"
         }
+        val mirroring = MirrorService.running
+        mirrorBtn.text = activity.getString(if (mirroring) R.string.panel_mirror_stop else R.string.panel_mirror_start)
+        mirrorBtn.background = pillBg(mirroring)
+        mirrorBtn.setTextColor(if (mirroring) Color.WHITE else color(R.color.text))
+
         val muted = chosen.isNotEmpty() && chosen.all { it.muted }
         muteBtn.text = activity.getString(if (muted) R.string.panel_unmute else R.string.panel_mute)
         muteBtn.background = pillBg(muted)
@@ -368,6 +478,7 @@ class BackPanel(private val activity: Activity) {
         val what = when (b.what) {
             "yt-sync" -> activity.getString(R.string.panel_what_together)
             "yt-solo" -> "YouTube"
+            "mirror" -> activity.getString(R.string.panel_what_mirror)
             "" -> activity.getString(R.string.panel_what_home)
             else -> BackActions.appName(b.what)
         }

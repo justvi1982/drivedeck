@@ -447,7 +447,7 @@ class HomeActivity : Activity() {
         findViewById<View>(R.id.mediaInfo).setOnClickListener { openMediaApp() }
         findViewById<View>(R.id.btnRear).setOnClickListener { showBackScreen() }
         findViewById<View>(R.id.btnRear).setOnLongClickListener {
-            BackActions.sendLink(this, BackActions.clipboardText(this), backToYouTube = true)
+            BackActions.sendQuick(this)
             true
         }
     }

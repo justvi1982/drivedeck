@@ -46,6 +46,7 @@ object RearLink {
     private const val BACK_TIMEOUT_MS = 10_000L
     private const val TITLE_GRACE_MS = 4000L
     private const val NO_SESSION_GIVE_UP_MS = 60_000L
+    private const val UNKNOWN_VIDEO_GIVE_UP_MS = 60_000L
 
     /** What a back screen last told us about itself. */
     data class Back(
@@ -75,6 +76,14 @@ object RearLink {
     private var ytStartedAt = 0L
     private var ytTitle: String? = null
     private var ytLastSession = 0L
+    /** A title YouTube moved on to that we're looking up, and since when it's been unknown. */
+    private var lookupTitle: String? = null
+    private var unknownSince = 0L
+
+    // Mirror: the front screen shown in the back
+    @Volatile var mirrorId = 0L
+        private set
+    private var mirrorTo: Any = TARGET_ALL
 
     // Together: Netflix / Prime follow play and pause
     @Volatile var followPkg: String? = null
@@ -130,14 +139,19 @@ object RearLink {
 
     // ---------------------------------------------------------------- commands
 
-    /** Together: the back plays [videoId] along with the YouTube app at the front. */
-    fun playTogether(context: Context, videoId: String, startMs: Long) {
+    /**
+     * Together: the back plays [videoId] along with the YouTube app at the front.
+     * [title]: the front's title for it, if known (otherwise learned after a few seconds).
+     */
+    fun playTogether(context: Context, videoId: String, startMs: Long, title: String? = null) {
         init(context)
         worker.post {
             followPkg = null
             ytVideo = videoId
             ytTo = to()
-            ytTitle = null
+            ytTitle = title
+            lookupTitle = null
+            unknownSince = 0L
             ytStartedAt = SystemClock.elapsedRealtime()
             ytLastSession = ytStartedAt
             send(Link.msg("yt", Link.ROLE_FRONT).put("to", ytTo).put("v", videoId)
@@ -206,6 +220,30 @@ object RearLink {
         }
     }
 
+    /** Mirror: show the front screen on the chosen back screens (the stream is [MirrorService]). */
+    fun startMirror(context: Context) {
+        init(context)
+        worker.post {
+            stopFollowingFor(to())
+            mirrorTo = to()
+            mirrorId = SystemClock.elapsedRealtime()
+            sendOnce(mirrorMsg())
+        }
+    }
+
+    fun stopMirror(context: Context) {
+        init(context)
+        worker.post {
+            val id = mirrorId
+            if (id == 0L) return@post
+            mirrorId = 0L
+            sendOnce(Link.msg("mirror-stop", Link.ROLE_FRONT).put("to", mirrorTo).put("id", id))
+        }
+    }
+
+    private fun mirrorMsg(): JSONObject =
+        Link.msg("mirror", Link.ROLE_FRONT).put("to", mirrorTo).put("id", mirrorId).put("port", Link.MIRROR_PORT)
+
     /** Together mode: the back's Netflix / Prime follows the front's play and pause. */
     private fun startFollowing(pkg: String?) {
         if (mode != MODE_TOGETHER || pkg == null || pkg == Link.YOUTUBE) return
@@ -236,7 +274,11 @@ object RearLink {
         ytVideo?.let { stepYouTube(it) }
         followPkg?.let { stepFollow(it) }
         // Say hello now and then, so back screens show "connected".
-        if ((SystemClock.elapsedRealtime() / TICK_MS) % 3L == 0L) send(Link.msg("here", Link.ROLE_FRONT))
+        if ((SystemClock.elapsedRealtime() / TICK_MS) % 3L == 0L) {
+            send(Link.msg("here", Link.ROLE_FRONT))
+            // While mirroring, keep inviting the chosen screens (one that restarts picks it up).
+            if (mirrorId != 0L) send(mirrorMsg())
+        }
     }
 
     private fun stepYouTube(video: String) {
@@ -263,23 +305,46 @@ object RearLink {
         }
         ytLastSession = now
 
-        // When YouTube moves on to another video, stop: we don't know the new video's id.
-        val title = c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
-        if (now - ytStartedAt > TITLE_GRACE_MS) {
-            if (ytTitle == null) {
-                ytTitle = title
-            } else if (title != null && title != ytTitle) {
+        // When YouTube moves on to another video (autoplay, or a tap on the next one), look
+        // the new one up and follow it. Until it's found, the back waits (paused). If it isn't
+        // found, or it's an ad, the back picks up again when the old title returns.
+        val meta = c.metadata
+        val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        if (ytTitle == null) {
+            if (now - ytStartedAt > TITLE_GRACE_MS) ytTitle = title
+        } else if (!title.isNullOrBlank() && title != ytTitle) {
+            if (unknownSince == 0L) unknownSince = now
+            if (lookupTitle != title) {
+                lookupTitle = title
+                val channel = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                    ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
+                val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+                Thread({
+                    val id = YouTubeLookup.find(title, channel, duration)
+                    worker.post { onLookedUp(title, id) }
+                }, "yt-lookup").start()
+            }
+            if (now - unknownSince > UNKNOWN_VIDEO_GIVE_UP_MS) {
                 ytVideo = null
+                lookupTitle = null
+                unknownSince = 0L
                 sendOnce(Link.msg("stop", Link.ROLE_FRONT).put("to", ytTo))
                 main.post { Toast.makeText(app, R.string.rear_new_video, Toast.LENGTH_LONG).show() }
                 return
             }
+            send(Link.msg("yt", Link.ROLE_FRONT).put("to", ytTo).put("v", video)
+                .put("p", lastSentPos).put("s", 0))
+            return
+        } else {
+            unknownSince = 0L
+            lookupTitle = null
         }
 
         val state = c.playbackState ?: return
         val playing = state.state == PlaybackState.STATE_PLAYING
         // The front's sound comes through the car a little late, so the back plays a little behind.
         val pos = positionOf(state) - (if (playing) delayMs else 0)
+        lastSentPos = pos.coerceAtLeast(0L)
         send(
             Link.msg("yt", Link.ROLE_FRONT)
                 .put("to", ytTo)
@@ -287,6 +352,20 @@ object RearLink {
                 .put("p", pos.coerceAtLeast(0L))
                 .put("s", if (playing) 1 else 0)
         )
+    }
+
+    private var lastSentPos = 0L
+
+    /** The new video YouTube moved on to has been looked up (id null: not found). */
+    private fun onLookedUp(title: String, id: String?) {
+        if (ytVideo == null || lookupTitle != title || id == null) return
+        ytVideo = id
+        ytTitle = title
+        lookupTitle = null
+        unknownSince = 0L
+        ytStartedAt = SystemClock.elapsedRealtime()
+        // The next tick sends the position; the back opens the new video.
+        worker.post { try { ytVideo?.let { stepYouTube(it) } } catch (e: Exception) {} }
     }
 
     private fun stepFollow(pkg: String) {
