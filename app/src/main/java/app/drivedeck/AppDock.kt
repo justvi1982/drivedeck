@@ -1,0 +1,281 @@
+package app.drivedeck
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.text.format.DateFormat
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * A CarPlay-style dock on the left, over other apps. When an app opens it shows for a
+ * moment and slides away, so videos can play full screen; a tap anywhere on the screen
+ * brings it back, and it slides away again after a few seconds.
+ *
+ * Top to bottom: the time, pinned and recent apps, the "play in the back" button and a
+ * home button.
+ *
+ * To notice taps without taking them from the app, a 1-pixel window in the corner asks
+ * Android for "outside touch" signals: it learns *that* the screen was touched, never where
+ * or what, and the touch still goes to the app.
+ */
+class AppDock(
+    private val service: HomeGestureService,
+    private val displayId: Int,
+    private val ctx: Context,
+) {
+    companion object {
+        private const val HIDE_AFTER_OPEN_MS = 2500L
+        private const val HIDE_AFTER_TAP_MS = 4000L
+        private const val SLIDE_MS = 220L
+    }
+
+    private val wm: WindowManager = ctx.getSystemService(WindowManager::class.java)
+    private val density = ctx.resources.displayMetrics.density
+    private val handler = Handler(Looper.getMainLooper())
+    private val dockWidth = dp(84)
+
+    /** An app is open on this display and the dock should be around. */
+    private var active = false
+    /** The dock is on screen right now. */
+    private var shown = false
+    private var sensorAdded = false
+    var lastApp: String? = null
+
+    private val root = FrameLayout(ctx)
+    private val panel = LinearLayout(ctx)
+    private val clock = TextView(ctx)
+    private val icons = LinearLayout(ctx)
+    private val sensor = View(ctx)
+
+    private val dockParams = params(dockWidth, WindowManager.LayoutParams.MATCH_PARENT).apply {
+        gravity = Gravity.TOP or Gravity.START
+    }
+    private val sensorParams = params(1, 1).apply {
+        gravity = Gravity.TOP or Gravity.START
+        flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+    }
+    private val hideLater = Runnable { hide() }
+
+    init {
+        panel.orientation = LinearLayout.VERTICAL
+        panel.gravity = Gravity.CENTER_HORIZONTAL
+        panel.background = GradientDrawable().apply {
+            setColor(0xEB141416.toInt())
+            val r = dp(26).toFloat()
+            cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
+        }
+        panel.setPadding(0, dp(14), 0, dp(14))
+        panel.isClickable = true   // touches on the dock's background stay on the dock
+
+        clock.setTextColor(0xFFFFFFFF.toInt())
+        clock.textSize = 17f
+        clock.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        panel.addView(clock)
+
+        icons.orientation = LinearLayout.VERTICAL
+        icons.gravity = Gravity.CENTER
+        panel.addView(icons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Play in the back: tap = what YouTube plays at the front (or a link copied just now);
+        // hold = the back-screen panel.
+        panel.addView(roundButton(R.drawable.ic_rear, R.string.cd_rear, 0xFF0A84FF.toInt()).apply {
+            setOnClickListener {
+                bounce(this)
+                BackActions.sendQuick(service)
+                keepShown()
+            }
+            setOnLongClickListener {
+                hide()
+                service.openBackPanel()
+                true
+            }
+        }, LinearLayout.LayoutParams(dp(54), dp(54)).apply { bottomMargin = dp(12) })
+
+        // Home.
+        panel.addView(roundButton(R.drawable.ic_apps, R.string.cd_home, 0xFFFFFFFF.toInt()).apply {
+            setOnClickListener {
+                bounce(this)
+                hide()
+                service.goHome()
+            }
+        }, LinearLayout.LayoutParams(dp(58), dp(58)))
+
+        root.addView(panel, FrameLayout.LayoutParams(dockWidth, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        // Any touch elsewhere on the screen: show the dock (or keep it a little longer).
+        sensor.setOnTouchListener { _, e ->
+            if (e.actionMasked == MotionEvent.ACTION_OUTSIDE && active) {
+                if (shown) keepShown() else show(HIDE_AFTER_TAP_MS)
+            }
+            false
+        }
+        // Touching the dock itself keeps it open.
+        panel.setOnTouchListener { _, e ->
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) keepShown()
+            false
+        }
+    }
+
+    // ---------------------------------------------------------------- state
+
+    /** [on]: an app is open here. [appChanged]: a different app than before came to the front. */
+    fun setActive(on: Boolean, appChanged: Boolean) {
+        active = on
+        if (on) {
+            addSensor()
+            if (appChanged) show(HIDE_AFTER_OPEN_MS)
+        } else {
+            removeSensor()
+            hideNow()
+        }
+    }
+
+    fun destroy() {
+        active = false
+        removeSensor()
+        hideNow()
+        handler.removeCallbacksAndMessages(null)
+    }
+
+    private fun show(hideAfter: Long) {
+        if (!shown) {
+            fill()
+            try {
+                wm.addView(root, dockParams)
+                shown = true
+                panel.translationX = -dockWidth.toFloat()
+                panel.animate().translationX(0f).setDuration(SLIDE_MS).start()
+            } catch (e: Exception) {
+                Diag.log("dock can't show on display $displayId: ${e.message}")
+                return
+            }
+        }
+        handler.removeCallbacks(hideLater)
+        handler.postDelayed(hideLater, hideAfter)
+    }
+
+    private fun keepShown() {
+        if (!shown) return
+        handler.removeCallbacks(hideLater)
+        handler.postDelayed(hideLater, HIDE_AFTER_TAP_MS)
+    }
+
+    private fun hide() {
+        handler.removeCallbacks(hideLater)
+        if (!shown) return
+        panel.animate().translationX(-dockWidth.toFloat()).setDuration(SLIDE_MS).withEndAction { hideNow() }.start()
+    }
+
+    private fun hideNow() {
+        handler.removeCallbacks(hideLater)
+        if (!shown) return
+        shown = false
+        try { wm.removeView(root) } catch (e: Exception) {}
+    }
+
+    private fun addSensor() {
+        if (sensorAdded) return
+        try {
+            wm.addView(sensor, sensorParams)
+            sensorAdded = true
+        } catch (e: Exception) {
+            Diag.log("dock sensor failed on display $displayId: ${e.message}")
+        }
+    }
+
+    private fun removeSensor() {
+        if (!sensorAdded) return
+        sensorAdded = false
+        try { wm.removeView(sensor) } catch (e: Exception) {}
+    }
+
+    // ---------------------------------------------------------------- content
+
+    /** The time, then pinned apps and the most recent ones, as many as fit. */
+    private fun fill() {
+        val pattern = if (DateFormat.is24HourFormat(ctx)) "HH:mm" else "h:mm"
+        clock.text = SimpleDateFormat(pattern, Locale.getDefault()).format(Date())
+
+        icons.removeAllViews()
+        val size = dp(52)
+        val slot = size + dp(14)
+        val height = ctx.resources.displayMetrics.heightPixels
+        val fits = ((height - dp(14 + 28 + 66 + 58 + 14 + 12)) / slot).coerceIn(1, 8)
+
+        val current = service.currentApp(displayId)
+        val saved = Prefs.get(ctx).getString(Prefs.KEY_PINS, null)
+        val pins = (saved?.split(",")?.filter { it.isNotBlank() } ?: listOfNotNull(Apps.phonePackage(ctx)))
+            .filter { Apps.isInstalled(ctx, it) }
+        val recent = Apps.recent(ctx, pins.toSet(), fits)
+        val list = (pins + recent).distinct().take(fits)
+        list.forEach { pkg ->
+            val icon = ImageView(ctx).apply {
+                setImageDrawable(Apps.iconFor(ctx, pkg, size))
+                contentDescription = Apps.label(ctx, pkg)
+                // The app in front gets a small light under it, like CarPlay.
+                if (pkg == current) {
+                    background = GradientDrawable().apply {
+                        setColor(0x33FFFFFF)
+                        cornerRadius = dp(16).toFloat()
+                    }
+                    setPadding(dp(3), dp(3), dp(3), dp(3))
+                }
+                setOnClickListener {
+                    bounce(this)
+                    Apps.launch(service, pkg)
+                    keepShown()
+                }
+            }
+            icons.addView(icon, LinearLayout.LayoutParams(size + dp(6), size + dp(6)).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(4)
+            })
+        }
+    }
+
+    private fun roundButton(icon: Int, desc: Int, tint: Int) = ImageView(ctx).apply {
+        setImageResource(icon)
+        imageTintList = ColorStateList.valueOf(tint)
+        contentDescription = ctx.getString(desc)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0xFF2C2C2E.toInt())
+        }
+        setPadding(dp(15), dp(15), dp(15), dp(15))
+        isClickable = true
+    }
+
+    private fun bounce(v: View) {
+        v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(70).withEndAction {
+            v.animate().scaleX(1f).scaleY(1f).setDuration(110).start()
+        }.start()
+    }
+
+    private fun params(w: Int, h: Int) = WindowManager.LayoutParams(
+        w, h,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        PixelFormat.TRANSLUCENT,
+    )
+
+    private fun dp(v: Int): Int = (v * density).roundToInt()
+}

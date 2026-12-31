@@ -68,6 +68,7 @@ class HomeGestureService : AccessibilityService() {
     private var displayManager: DisplayManager? = null
 
     private val overlays = HashMap<Int, DisplayOverlay>()
+    private val docks = HashMap<Int, AppDock>()
     private val foreground = HashMap<Int, String>()
     private val failedDisplays = HashMap<Int, String>()
     private val activityCache = HashMap<String, Boolean>()
@@ -121,6 +122,8 @@ class HomeGestureService : AccessibilityService() {
         try { displayManager?.unregisterDisplayListener(displayListener) } catch (e: Exception) {}
         overlays.values.forEach { it.destroy() }
         overlays.clear()
+        docks.values.forEach { it.destroy() }
+        docks.clear()
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -225,6 +228,7 @@ class HomeGestureService : AccessibilityService() {
         val current = dm.displays.associateBy { it.displayId }
         overlays.keys.filter { it !in current }.forEach { id ->
             overlays.remove(id)?.destroy()
+            docks.remove(id)?.destroy()
             Diag.log("display $id removed")
         }
         for ((id, display) in current) {
@@ -232,6 +236,7 @@ class HomeGestureService : AccessibilityService() {
             try {
                 val ctx: Context = if (id == Display.DEFAULT_DISPLAY) this else createDisplayContext(display)
                 overlays[id] = DisplayOverlay(id, ctx)
+                docks[id] = AppDock(this, id, ctx)
                 failedDisplays.remove(id)
                 Diag.log("display $id \"${display.name}\" ready")
             } catch (e: Exception) {
@@ -253,6 +258,31 @@ class HomeGestureService : AccessibilityService() {
             val appHidden = !(homeVisible && homeDisplay == id) && foreground[id]?.let { it in hidden } == true
             val show = !homeHere && !appHidden
             o.setShown(wantButton && show, wantBar && show)
+        }
+        // The auto-hide dock: over every app, not on the home screen (that has its own rail).
+        val wantDock = prefs.getBoolean(Prefs.KEY_APP_DOCK, true)
+        for ((id, dock) in docks) {
+            val app = foreground[id]
+            val onHome = homeVisible && homeDisplay == id
+            val on = wantDock && !onHome && app != null
+            val changed = on && app != dock.lastApp
+            dock.lastApp = if (on) app else null
+            dock.setActive(on, changed)
+        }
+    }
+
+    /** The app in front on a display, as far as we know. */
+    fun currentApp(displayId: Int): String? = foreground[displayId]
+
+    /** Opens the home screen with the back-screen panel. */
+    fun openBackPanel() {
+        try {
+            startActivity(
+                Intent(this, HomeActivity::class.java)
+                    .putExtra(HomeActivity.EXTRA_BACK_PANEL, true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            )
+        } catch (e: Exception) {
         }
     }
 

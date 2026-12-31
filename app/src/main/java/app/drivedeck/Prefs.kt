@@ -27,6 +27,7 @@ object Prefs {
     const val KEY_PHONE = "phone_app"
     const val KEY_OWN_SWITCHER = "own_switcher"
     const val KEY_OWN_SPLIT = "own_split"
+    const val KEY_APP_DOCK = "app_dock"
 
     const val DEFAULT_TILE_APP = "nl.flitsmeister"
     const val MAX_PINS = 2

@@ -74,6 +74,7 @@ class HomeActivity : Activity() {
         private const val REQ_LOCATION = 1
         private const val AUTOSTART_RETURN_MS = 6000L
         const val EXTRA_SWITCHER = "switcher"
+        const val EXTRA_BACK_PANEL = "back_panel"
     }
 
     private lateinit var prefs: SharedPreferences
@@ -199,6 +200,7 @@ class HomeActivity : Activity() {
         loadAppsAsync()
         runBootTasks()
         if (intent?.getBooleanExtra(EXTRA_SWITCHER, false) == true) handler.post { showSwitcher() }
+        if (intent?.getBooleanExtra(EXTRA_BACK_PANEL, false) == true) handler.post { showBackScreen() }
 
         if (!hasLocationPermission()) {
             requestPermissions(
@@ -266,6 +268,7 @@ class HomeActivity : Activity() {
         // Pressing Home while already on the home screen closes the drawer.
         closeDrawer()
         if (intent.getBooleanExtra(EXTRA_SWITCHER, false)) handler.post { showSwitcher() }
+        if (intent.getBooleanExtra(EXTRA_BACK_PANEL, false)) handler.post { showBackScreen() }
     }
 
     // ---------------------------------------------------------------- app switcher
@@ -450,6 +453,12 @@ class HomeActivity : Activity() {
             BackActions.sendQuick(this)
             true
         }
+        // The same button in the rail, the other way round: tap = play in the back, hold = panel.
+        findViewById<View>(R.id.btnRearRail).setOnClickListener {
+            pressBounce(it)
+            BackActions.sendQuick(this)
+        }
+        findViewById<View>(R.id.btnRearRail).setOnLongClickListener { showBackScreen(); true }
     }
 
     private fun setupApps() {
@@ -1247,13 +1256,14 @@ class HomeActivity : Activity() {
             )
             return
         }
-        val keys = arrayOf(Prefs.KEY_HOME_BUTTON, Prefs.KEY_SWIPE_HOME, Prefs.KEY_SHOW_ON_HOME, Prefs.KEY_OWN_SWITCHER, Prefs.KEY_OWN_SPLIT)
-        val defaults = booleanArrayOf(true, true, false, false, false)
+        val keys = arrayOf(Prefs.KEY_APP_DOCK, Prefs.KEY_HOME_BUTTON, Prefs.KEY_SWIPE_HOME, Prefs.KEY_SHOW_ON_HOME, Prefs.KEY_OWN_SWITCHER, Prefs.KEY_OWN_SPLIT)
+        val defaults = booleanArrayOf(true, true, true, false, false, false)
         val checked = BooleanArray(keys.size) { prefs.getBoolean(keys[it], defaults[it]) }
         AlertDialog.Builder(this)
             .setTitle(R.string.home_controls)
             .setMultiChoiceItems(
                 arrayOf(
+                    getString(R.string.opt_app_dock),
                     getString(R.string.opt_home_button),
                     getString(R.string.opt_swipe_home),
                     getString(R.string.opt_show_on_home),
