@@ -91,7 +91,10 @@ class AppDock(
         clock.setTextColor(0xFFFFFFFF.toInt())
         clock.textSize = 17f
         clock.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        panel.addView(clock)
+        clock.gravity = Gravity.CENTER
+        clock.textAlignment = View.TEXT_ALIGNMENT_CENTER
+        clock.maxLines = 1
+        panel.addView(clock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         icons.orientation = LinearLayout.VERTICAL
         icons.gravity = Gravity.CENTER

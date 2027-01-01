@@ -187,6 +187,8 @@ class HomeActivity : Activity() {
         }
 
         setContentView(R.layout.activity_home)
+        // Audi-style background behind the dashboard and the app pages.
+        findViewById<View>(R.id.root).background = Backdrop(appliedNight, resources.displayMetrics.density)
         bindViews()
         setupMap()
         setupMedia()
