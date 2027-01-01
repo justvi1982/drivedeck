@@ -485,7 +485,15 @@ class HomeActivity : Activity() {
             true
         }
         val btnApps = findViewById<View>(R.id.btnApps)
-        btnApps.setOnClickListener { openDrawer() }
+        btnApps.setOnClickListener {
+            // On the app pages this button goes back to the dashboard; there it opens all apps.
+            if (::pager.isInitialized && pager.page > 0) {
+                if (::appPages.isInitialized) appPages.exitEdit()
+                pager.goTo(0)
+            } else {
+                openDrawer()
+            }
+        }
         btnApps.setOnLongClickListener { showSettings(); true }
         findViewById<View>(R.id.btnCloseDrawer).setOnClickListener { closeDrawer() }
 
