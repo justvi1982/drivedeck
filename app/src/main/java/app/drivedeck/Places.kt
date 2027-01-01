@@ -35,18 +35,18 @@ class Places(private val activity: Activity, private val mapCard: FrameLayout, p
 
     fun attach() {
         val column = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
         places.forEachIndexed { i, p ->
             column.addView(button(p), LinearLayout.LayoutParams(dp(56), dp(56)).apply {
-                if (i > 0) topMargin = dp(12)
+                if (i > 0) marginStart = dp(12)
             })
         }
         mapCard.addView(column, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.END or Gravity.CENTER_VERTICAL,
-        ).apply { marginEnd = dp(14) })
+            Gravity.END or Gravity.TOP,
+        ).apply { marginEnd = dp(14); topMargin = dp(14) })
     }
 
     /** A round frosted-glass button: light, see-through, a bright rim and a soft shadow. */

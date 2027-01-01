@@ -46,6 +46,8 @@ class AppDock(
     private val density = ctx.resources.displayMetrics.density
     private val handler = Handler(Looper.getMainLooper())
     private val dockWidth = dp(84)
+    /** The dock floats a little away from the screen edges, like CarPlay's. */
+    private val windowWidth = dockWidth + dp(12)
 
     /** An app is open on this display and the dock should be around. */
     private var active = false
@@ -60,7 +62,7 @@ class AppDock(
     private val icons = LinearLayout(ctx)
     private val sensor = View(ctx)
 
-    private val dockParams = params(dockWidth, WindowManager.LayoutParams.MATCH_PARENT).apply {
+    private val dockParams = params(windowWidth, WindowManager.LayoutParams.MATCH_PARENT).apply {
         gravity = Gravity.TOP or Gravity.START
         // A tap on the app next to the dock slides the dock away (the tap still reaches the app).
         flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
@@ -74,14 +76,13 @@ class AppDock(
     init {
         panel.orientation = LinearLayout.VERTICAL
         panel.gravity = Gravity.CENTER_HORIZONTAL
-        // Liquid-glass look: smoky, see-through, lighter at the top, with a bright rim.
+        // CarPlay look: a floating pill of dark, slightly see-through glass with a faint rim.
         panel.background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0xE61C1C1E.toInt(), 0xE0101012.toInt(), 0xE6141416.toInt()),
+            intArrayOf(0xD93A3A3C.toInt(), 0xD92C2C2E.toInt(), 0xD9323234.toInt()),
         ).apply {
-            val r = dp(26).toFloat()
-            cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
-            setStroke(dp(1), 0x2EFFFFFF)
+            cornerRadius = dp(40).toFloat()
+            setStroke(dp(1), 0x33FFFFFF)
         }
         panel.elevation = dp(10).toFloat()
         panel.setPadding(0, dp(14), 0, dp(14))
@@ -131,7 +132,9 @@ class AppDock(
             }
         }, LinearLayout.LayoutParams(dp(58), dp(58)))
 
-        root.addView(panel, FrameLayout.LayoutParams(dockWidth, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(panel, FrameLayout.LayoutParams(dockWidth - dp(4), ViewGroup.LayoutParams.MATCH_PARENT).apply {
+            marginStart = dp(10); topMargin = dp(12); bottomMargin = dp(12)
+        })
 
         // Swipe in from the left edge: show the dock.
         var edgeDownX = 0f
@@ -186,7 +189,7 @@ class AppDock(
             try {
                 wm.addView(root, dockParams)
                 shown = true
-                panel.translationX = -dockWidth.toFloat()
+                panel.translationX = -windowWidth.toFloat()
                 panel.animate().translationX(0f).setDuration(SLIDE_MS).start()
             } catch (e: Exception) {
                 Diag.log("dock can't show on display $displayId: ${e.message}")
@@ -206,7 +209,7 @@ class AppDock(
     private fun hide() {
         handler.removeCallbacks(hideLater)
         if (!shown) return
-        panel.animate().translationX(-dockWidth.toFloat()).setDuration(SLIDE_MS).withEndAction { hideNow() }.start()
+        panel.animate().translationX(-windowWidth.toFloat()).setDuration(SLIDE_MS).withEndAction { hideNow() }.start()
     }
 
     private fun hideNow() {
@@ -263,7 +266,7 @@ class AppDock(
             bubbleView.text = msg
             val loc = IntArray(2)
             anchor?.takeIf { it.isAttachedToWindow }?.getLocationOnScreen(loc)
-            bubbleParams.x = dockWidth + dp(10)
+            bubbleParams.x = windowWidth + dp(6)
             bubbleParams.y = if (loc[1] > 0) loc[1] else ctx.resources.displayMetrics.heightPixels / 2
             try {
                 if (bubbleShown) wm.updateViewLayout(bubbleView, bubbleParams)
