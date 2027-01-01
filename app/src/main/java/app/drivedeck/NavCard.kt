@@ -49,6 +49,8 @@ class NavCard(
 
     private var stepKey: String? = null
     private var showUntil = 0L
+    /** The instruction the card was swiped away for: stay away until the next one. */
+    private var dismissedKey: String? = null
 
     private val wm: WindowManager = ctx.getSystemService(WindowManager::class.java)
     private val density = ctx.resources.displayMetrics.density
@@ -107,13 +109,15 @@ class NavCard(
         }
         card.addView(texts)
 
-        // Drag to move, tap to open Maps.
+        // Drag to move, flick sideways to dismiss (until the next instruction), tap to open Maps.
         val slop = ViewConfiguration.get(ctx).scaledTouchSlop
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var dragging = false
+        var downAt = 0L
         card.setOnTouchListener { v, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = e.rawX; downY = e.rawY; startX = params.x; startY = params.y; dragging = false
+                    downAt = android.os.SystemClock.uptimeMillis()
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX; val dy = e.rawY - downY
@@ -125,7 +129,19 @@ class NavCard(
                     }
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (dragging) {
+                    val dx = e.rawX - downX
+                    val quick = android.os.SystemClock.uptimeMillis() - downAt < 400
+                    if (dragging && quick && abs(dx) > dp(70) && abs(dx) > abs(e.rawY - downY) * 1.5f) {
+                        // A flick: put the card back where it was and hide it for this instruction.
+                        params.x = startX; params.y = startY
+                        dismissedKey = stepKey
+                        card.animate().translationX(if (dx > 0) dp(300).toFloat() else -dp(300).toFloat())
+                            .alpha(0f).setDuration(160).withEndAction {
+                                hide()
+                                card.translationX = 0f
+                                card.alpha = 1f
+                            }.start()
+                    } else if (dragging) {
                         prefs.edit().putInt(Prefs.KEY_NAVCARD_X + displayId, params.x)
                             .putInt(Prefs.KEY_NAVCARD_Y + displayId, params.y).apply()
                     } else {
@@ -153,6 +169,10 @@ class NavCard(
         if (key != stepKey) {
             stepKey = key
             showUntil = now + NEW_STEP_MS
+        }
+        if (key == dismissedKey) {
+            hide()
+            return
         }
         val always = prefs.getBoolean(Prefs.KEY_NAVCARD_ALWAYS, false)
         val near = distance != null && distance <= NEAR_M

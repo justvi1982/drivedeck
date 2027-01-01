@@ -56,7 +56,7 @@ class MiniPlayer(private val activity: Activity, private val root: FrameLayout) 
 
     /** On coming home: if YouTube paused just now, continue it here. */
     fun maybeContinueYouTube() {
-        if (!Prefs.get(activity).getBoolean(Prefs.KEY_MINI_PLAYER, true)) return
+        if (!Prefs.get(activity).getBoolean(Prefs.KEY_MINI_PLAYER, false)) return
         if (card != null) return
         val c = RearLink.controllerFor(Link.YOUTUBE) ?: return
         val state = c.playbackState ?: return
