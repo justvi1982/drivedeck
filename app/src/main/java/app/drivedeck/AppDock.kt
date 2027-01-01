@@ -59,6 +59,7 @@ class AppDock(
     private val root = FrameLayout(ctx)
     private val panel = LinearLayout(ctx)
     private val clock = TextView(ctx)
+    private val date = TextView(ctx)
     private val icons = LinearLayout(ctx)
     private val sensor = View(ctx)
 
@@ -95,6 +96,16 @@ class AppDock(
         clock.textAlignment = View.TEXT_ALIGNMENT_CENTER
         clock.maxLines = 1
         panel.addView(clock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // The date under the time, smaller and a little dimmer.
+        date.setTextColor(0xB3FFFFFF.toInt())
+        date.textSize = 11f
+        date.gravity = Gravity.CENTER
+        date.textAlignment = View.TEXT_ALIGNMENT_CENTER
+        date.maxLines = 1
+        panel.addView(date, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(1)
+        })
 
         icons.orientation = LinearLayout.VERTICAL
         icons.gravity = Gravity.CENTER
@@ -288,6 +299,7 @@ class AppDock(
     private fun fill() {
         val pattern = if (DateFormat.is24HourFormat(ctx)) "HH:mm" else "h:mm"
         clock.text = SimpleDateFormat(pattern, Locale.getDefault()).format(Date())
+        date.text = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date()).replace(".", "")
 
         icons.removeAllViews()
         val size = dp(52)
