@@ -45,8 +45,19 @@ class Places(private val activity: Activity, private val mapCard: FrameLayout, p
         }
         mapCard.addView(column, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.END or Gravity.TOP,
-        ).apply { marginEnd = dp(14); topMargin = dp(14) })
+            Gravity.CENTER_HORIZONTAL or Gravity.TOP,
+        ).apply { topMargin = dp(14) })
+
+        // Centred at the top of the tile. When the directions card (top left) is showing and
+        // would sit under the buttons, they move down just below it.
+        val navCard = mapCard.findViewById<View>(R.id.navCard)
+        mapCard.viewTreeObserver.addOnGlobalLayoutListener {
+            val shift = if (navCard != null && navCard.visibility == View.VISIBLE &&
+                navCard.right + dp(8) > column.left) {
+                (navCard.bottom + dp(10) - column.top).coerceAtLeast(0).toFloat()
+            } else 0f
+            if (column.translationY != shift) column.translationY = shift
+        }
     }
 
     /** A round frosted-glass button: light, see-through, a bright rim and a soft shadow. */
