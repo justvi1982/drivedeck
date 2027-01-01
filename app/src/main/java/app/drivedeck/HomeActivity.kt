@@ -102,6 +102,7 @@ class HomeActivity : Activity() {
     private lateinit var tileTitle: TextView
     private lateinit var tileText: TextView
     private lateinit var navCard: View
+    private lateinit var pager: HomePager
     private val miniPlayer by lazy { MiniPlayer(this, findViewById(R.id.root)) }
     private lateinit var navIcon: ImageView
     private lateinit var navTitle: TextView
@@ -189,6 +190,7 @@ class HomeActivity : Activity() {
         setupMap()
         setupMedia()
         setupApps()
+        setupPager()
         RearLink.init(this)
 
         updateClock()
@@ -270,8 +272,9 @@ class HomeActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // Pressing Home while already on the home screen closes the drawer.
+        // Pressing Home while already on the home screen closes the drawer and goes to page 1.
         closeDrawer()
+        if (::pager.isInitialized) pager.goTo(0)
         if (intent.getBooleanExtra(EXTRA_SWITCHER, false)) handler.post { showSwitcher() }
         if (intent.getBooleanExtra(EXTRA_BACK_PANEL, false)) handler.post { showBackScreen() }
     }
@@ -490,6 +493,69 @@ class HomeActivity : Activity() {
         btnHotspot.setOnLongClickListener { showHotspotSettings(); true }
     }
 
+    // ---------------------------------------------------------------- pages (CarPlay style)
+
+    /** The dashboard becomes page 1; swipe left from it for pages with all apps. */
+    private fun setupPager() {
+        val parent = content.parent as ViewGroup
+        val index = parent.indexOfChild(content)
+        val lp = content.layoutParams
+        parent.removeView(content)
+        pager = HomePager(this)
+        pager.blockView = { mapCard }   // swipes on the map still move the map
+        pager.addPage(content)
+        parent.addView(pager, index, lp)
+    }
+
+    /** All apps, 2 rows of 5 per page, in the same order as the app drawer. */
+    private fun buildAppPages() {
+        if (!::pager.isInitialized) return
+        pager.removePagesFrom(1)
+        val perRow = 5
+        val rows = 2
+        apps.chunked(perRow * rows).forEach { chunk ->
+            val page = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8), dp(14), dp(8), dp(22))
+            }
+            chunk.chunked(perRow).forEach { rowApps ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                rowApps.forEach { app -> row.addView(appPageCell(app), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)) }
+                repeat(perRow - rowApps.size) { row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)) }
+                page.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            }
+            repeat(rows - chunk.chunked(perRow).size) {
+                page.addView(View(this), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            }
+            pager.addPage(page)
+        }
+    }
+
+    private fun appPageCell(app: AppEntry): View {
+        val size = dp(76)
+        val cell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            isClickable = true
+        }
+        cell.addView(ImageView(this).apply { setImageDrawable(Apps.iconFor(this@HomeActivity, app.packageName, size)) },
+            LinearLayout.LayoutParams(size, size))
+        cell.addView(TextView(this).apply {
+            text = app.label
+            setTextColor(getColor(R.color.text))
+            textSize = 15f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        cell.setOnClickListener {
+            pressBounce(it)
+            if (!Apps.launch(this, app.packageName)) toast(getString(R.string.open_failed))
+        }
+        cell.setOnLongClickListener { togglePin(app.packageName); true }
+        return cell
+    }
+
     // ---------------------------------------------------------------- layout
 
     private fun applyOrientation(cfg: Configuration) {
@@ -664,6 +730,7 @@ class HomeActivity : Activity() {
             handler.post {
                 apps = list
                 adapter.notifyDataSetChanged()
+                buildAppPages()
             }
         }.start()
     }
