@@ -141,4 +141,6 @@
     <string name="opt_app_dock">Dock over apps: slides away, swipe in from the left edge to bring it back</string>
     <string name="opt_nav_card">Arrow card with the next turn while Maps is small or hidden</string>
     <string name="cd_split">Split screen</string>
+    <string name="nav_need_access">Tap here so DriveDeck may read Maps\' directions (switch on \"DriveDeck now playing\")</string>
+    <string name="opt_mini_player">Keep YouTube playing in a small window on the home screen</string>
 </resources>

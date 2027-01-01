@@ -46,6 +46,14 @@ class MediaListener : NotificationListenerService() {
             private set
 
         private var instance: MediaListener? = null
+
+        /** Whether Android lets DriveDeck read notifications ("now playing" access is on). */
+        val connected: Boolean get() = instance != null
+
+        /** What was last seen of the navigation app's notifications, for the status screen. */
+        @Volatile
+        var navDebug: String = "nothing seen yet"
+            private set
         private val listeners = CopyOnWriteArraySet<() -> Unit>()
         private val main = Handler(Looper.getMainLooper())
 
@@ -105,6 +113,13 @@ class MediaListener : NotificationListenerService() {
             .maxByOrNull { it.postTime }
             ?: navs.filter { it.isOngoing }.maxByOrNull { it.postTime }
         val newNav = navPick?.let { toAlert(it) }
+        navDebug = when {
+            navPkg == null -> "no navigation app"
+            navs.isEmpty() -> "no notification from $navPkg (is navigation on, and are its notifications allowed?)"
+            navPick == null -> "${navs.size} notification(s), none for navigation"
+            newNav == null -> "navigation notification found, but no text could be read"
+            else -> "ok: ${newNav.title} / ${newNav.text}".take(120)
+        }
         if ((newNav == null) != (nav == null)) Diag.log(if (newNav == null) "navigation ended" else "navigation: ${newNav.title}")
         nav = newNav
 

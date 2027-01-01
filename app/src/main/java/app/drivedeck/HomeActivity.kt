@@ -102,6 +102,7 @@ class HomeActivity : Activity() {
     private lateinit var tileTitle: TextView
     private lateinit var tileText: TextView
     private lateinit var navCard: View
+    private val miniPlayer by lazy { MiniPlayer(this, findViewById(R.id.root)) }
     private lateinit var navIcon: ImageView
     private lateinit var navTitle: TextView
     private lateinit var navText: TextView
@@ -244,6 +245,9 @@ class HomeActivity : Activity() {
         hideSystemBars()
         HomeGestureService.setHomeVisible(true, currentDisplayId())
         if (DayNight.isNight(prefs) != appliedNight) recreate()
+        // YouTube pauses when you leave it: carry on in a small window here. Checked a moment
+        // later, because YouTube reports its pause just after this screen appears.
+        handler.postDelayed({ if (!isFinishing) miniPlayer.maybeContinueYouTube() }, 900)
     }
 
     override fun onPause() {
@@ -254,6 +258,7 @@ class HomeActivity : Activity() {
     }
 
     override fun onStop() {
+        miniPlayer.stop()
         handler.removeCallbacks(progressTick)
         MediaListener.removeListener(alertListener)
         stopMedia()
@@ -838,9 +843,22 @@ class HomeActivity : Activity() {
     private fun renderNav() {
         val n = MediaListener.nav
         if (n == null) {
-            navCard.visibility = View.GONE
+            // Without "now playing" access DriveDeck can't read Maps' directions at all: say so.
+            if (!MediaListener.connected && navPackage() != null) {
+                navTitle.text = getString(R.string.nav_need_access)
+                navText.visibility = View.GONE
+                navSub.visibility = View.GONE
+                navIcon.visibility = View.GONE
+                navCard.setOnClickListener {
+                    safeStart(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                }
+                navCard.visibility = View.VISIBLE
+            } else {
+                navCard.visibility = View.GONE
+            }
             return
         }
+        navCard.setOnClickListener { openNavigation() }
         navTitle.text = n.title.ifBlank { n.text }
         navText.text = if (n.title.isBlank()) "" else n.text
         navText.visibility = if (navText.text.isNullOrBlank()) View.GONE else View.VISIBLE
@@ -1256,8 +1274,8 @@ class HomeActivity : Activity() {
             )
             return
         }
-        val keys = arrayOf(Prefs.KEY_APP_DOCK, Prefs.KEY_NAVCARD, Prefs.KEY_HOME_BUTTON, Prefs.KEY_SWIPE_HOME, Prefs.KEY_SHOW_ON_HOME, Prefs.KEY_OWN_SWITCHER, Prefs.KEY_OWN_SPLIT)
-        val defaults = booleanArrayOf(true, true, true, true, false, false, false)
+        val keys = arrayOf(Prefs.KEY_APP_DOCK, Prefs.KEY_NAVCARD, Prefs.KEY_MINI_PLAYER, Prefs.KEY_HOME_BUTTON, Prefs.KEY_SWIPE_HOME, Prefs.KEY_SHOW_ON_HOME, Prefs.KEY_OWN_SWITCHER, Prefs.KEY_OWN_SPLIT)
+        val defaults = booleanArrayOf(true, true, true, true, true, false, false, false)
         val checked = BooleanArray(keys.size) { prefs.getBoolean(keys[it], defaults[it]) }
         AlertDialog.Builder(this)
             .setTitle(R.string.home_controls)
@@ -1265,6 +1283,7 @@ class HomeActivity : Activity() {
                 arrayOf(
                     getString(R.string.opt_app_dock),
                     getString(R.string.opt_nav_card),
+                    getString(R.string.opt_mini_player),
                     getString(R.string.opt_home_button),
                     getString(R.string.opt_swipe_home),
                     getString(R.string.opt_show_on_home),
@@ -1291,6 +1310,9 @@ class HomeActivity : Activity() {
         sb.append("Android ").append(Build.VERSION.RELEASE).append(", ").append(Build.MANUFACTURER)
             .append(' ').append(Build.MODEL).append("\n\n")
         svc?.statusLines()?.forEach { sb.append(it).append('\n') }
+        sb.append("Now playing access: ").append(if (MediaListener.connected) "on" else "OFF").append('\n')
+        sb.append("Navigation app: ").append(navPackage() ?: "none").append('\n')
+        sb.append("Directions: ").append(MediaListener.navDebug).append('\n')
         sb.append('\n')
         Diag.recent(14).forEach { sb.append(it).append('\n') }
 
