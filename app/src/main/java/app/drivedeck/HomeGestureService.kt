@@ -329,13 +329,12 @@ class HomeGestureService : AccessibilityService() {
     /** The app in front on a display, as far as we know. */
     fun currentApp(displayId: Int): String? = foreground[displayId]
 
-    /** Opens the home screen with the back-screen panel. */
+    /** Opens the back-screen panel over the app that's open. */
     fun openBackPanel() {
         try {
             startActivity(
-                Intent(this, HomeActivity::class.java)
-                    .putExtra(HomeActivity.EXTRA_BACK_PANEL, true)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                Intent(this, BackPanelActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             )
         } catch (e: Exception) {
         }

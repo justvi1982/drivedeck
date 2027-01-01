@@ -193,7 +193,7 @@ object BackActions {
  * One window with everything for the back screens: which screen, together or back only,
  * play / pause / stop, volume and mute, start a copied link, open Netflix, Prime or YouTube.
  */
-class BackPanel(private val activity: Activity) {
+class BackPanel(private val activity: Activity, private val onClose: (() -> Unit)? = null) {
 
     private val handler = Handler(Looper.getMainLooper())
     private val dialog = Dialog(activity)
@@ -228,7 +228,10 @@ class BackPanel(private val activity: Activity) {
             val dm = activity.resources.displayMetrics
             w.setLayout(minOf((dm.widthPixels * 0.94f).roundToInt(), dp(980)), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        dialog.setOnDismissListener { handler.removeCallbacks(refresh) }
+        dialog.setOnDismissListener {
+            handler.removeCallbacks(refresh)
+            onClose?.invoke()
+        }
         dialog.show()
         handler.post(refresh)
     }
