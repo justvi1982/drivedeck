@@ -582,6 +582,8 @@ class HomeActivity : Activity() {
         val loc = Locale.getDefault()
         val pattern = if (DateFormat.is24HourFormat(this)) "HH:mm" else "h:mm"
         clock.text = SimpleDateFormat(pattern, loc).format(now)
+        findViewById<TextView>(R.id.clockDate)?.text =
+            SimpleDateFormat("EEE d MMM", loc).format(now).replace(".", "")
     }
 
     // ---------------------------------------------------------------- dock & drawer
