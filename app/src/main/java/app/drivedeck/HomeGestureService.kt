@@ -20,6 +20,8 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
+import android.graphics.Rect
 import android.widget.FrameLayout
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -69,6 +71,15 @@ class HomeGestureService : AccessibilityService() {
 
     private val overlays = HashMap<Int, DisplayOverlay>()
     private val docks = HashMap<Int, AppDock>()
+    private val navCards = HashMap<Int, NavCard>()
+    private val navListener: () -> Unit = { refreshNav() }
+    private val navTick = object : Runnable {
+        override fun run() {
+            refreshNav()
+            // Only keep checking (e.g. for split-screen size changes) while Maps is guiding.
+            if (MediaListener.nav != null) handler.postDelayed(this, 3000)
+        }
+    }
     private val foreground = HashMap<Int, String>()
     private val failedDisplays = HashMap<Int, String>()
     private val activityCache = HashMap<String, Boolean>()
@@ -90,6 +101,7 @@ class HomeGestureService : AccessibilityService() {
         displayManager?.registerDisplayListener(displayListener, handler)
         instance = this
         Diag.log("service connected")
+        MediaListener.addListener(navListener)
         syncDisplays()
     }
 
@@ -124,6 +136,9 @@ class HomeGestureService : AccessibilityService() {
         overlays.clear()
         docks.values.forEach { it.destroy() }
         docks.clear()
+        navCards.values.forEach { it.hide() }
+        navCards.clear()
+        MediaListener.removeListener(navListener)
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -229,6 +244,7 @@ class HomeGestureService : AccessibilityService() {
         overlays.keys.filter { it !in current }.forEach { id ->
             overlays.remove(id)?.destroy()
             docks.remove(id)?.destroy()
+            navCards.remove(id)?.hide()
             Diag.log("display $id removed")
         }
         for ((id, display) in current) {
@@ -237,6 +253,7 @@ class HomeGestureService : AccessibilityService() {
                 val ctx: Context = if (id == Display.DEFAULT_DISPLAY) this else createDisplayContext(display)
                 overlays[id] = DisplayOverlay(id, ctx)
                 docks[id] = AppDock(this, id, ctx)
+                navCards[id] = NavCard(this, id, ctx)
                 failedDisplays.remove(id)
                 Diag.log("display $id \"${display.name}\" ready")
             } catch (e: Exception) {
@@ -269,6 +286,44 @@ class HomeGestureService : AccessibilityService() {
             dock.lastApp = if (on) app else null
             dock.setActive(on, changed)
         }
+        refreshNav()
+    }
+
+    /**
+     * The arrow card: while Maps is guiding, on every display where Maps is out of sight or
+     * only a narrow window (and not on the home screen, whose map tile shows it already).
+     */
+    private fun refreshNav() {
+        if (!::prefs.isInitialized) return
+        val guiding = MediaListener.nav != null
+        val want = prefs.getBoolean(Prefs.KEY_NAVCARD, true) && guiding
+        for ((id, card) in navCards) {
+            val onHome = homeVisible && homeDisplay == id
+            card.update(want && !onHome && mapsSmallOrHidden(id, card))
+        }
+        handler.removeCallbacks(navTick)
+        if (guiding) handler.postDelayed(navTick, 3000)
+    }
+
+    /** Whether the navigation app is hidden, or narrower than 45% of the screen, on a display. */
+    private fun mapsSmallOrHidden(displayId: Int, card: NavCard): Boolean {
+        val navPkg = Apps.navPackage(this) ?: return true
+        val list: List<AccessibilityWindowInfo> = try {
+            if (Build.VERSION.SDK_INT >= 30) windowsOnAllDisplays.get(displayId) ?: windows else windows
+        } catch (e: Exception) {
+            emptyList()
+        }
+        var width = -1
+        for (w in list) {
+            if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            val pkg = try { w.root?.packageName?.toString() } catch (e: Exception) { null }
+            if (pkg == navPkg) {
+                val b = Rect()
+                w.getBoundsInScreen(b)
+                width = maxOf(width, b.width())
+            }
+        }
+        return width < 0 || width < card.screenWidth() * 0.45f
     }
 
     /** The app in front on a display, as far as we know. */

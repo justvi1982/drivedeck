@@ -28,6 +28,9 @@ object Prefs {
     const val KEY_OWN_SWITCHER = "own_switcher"
     const val KEY_OWN_SPLIT = "own_split"
     const val KEY_APP_DOCK = "app_dock"
+    const val KEY_NAVCARD = "nav_card"
+    const val KEY_NAVCARD_X = "nav_card_x_"
+    const val KEY_NAVCARD_Y = "nav_card_y_"
 
     const val DEFAULT_TILE_APP = "nl.flitsmeister"
     const val MAX_PINS = 2

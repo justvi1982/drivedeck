@@ -1,0 +1,153 @@
+package app.drivedeck
+
+import android.content.Context
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * A small floating card with Google Maps' next turn: arrow, distance, street and arrival.
+ * Shown over other apps while navigating, when Maps itself is out of sight or only a
+ * narrow window. Drag it anywhere; tap it to open Maps.
+ */
+class NavCard(
+    private val service: HomeGestureService,
+    private val displayId: Int,
+    private val ctx: Context,
+) {
+    private val wm: WindowManager = ctx.getSystemService(WindowManager::class.java)
+    private val density = ctx.resources.displayMetrics.density
+    private val prefs = Prefs.get(ctx)
+    private var shown = false
+
+    private val card = LinearLayout(ctx)
+    private val arrow = ImageView(ctx)
+    private val title = TextView(ctx)
+    private val text = TextView(ctx)
+    private val sub = TextView(ctx)
+
+    private val params = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+        val w = ctx.resources.displayMetrics.widthPixels
+        x = prefs.getInt(Prefs.KEY_NAVCARD_X + displayId, w - dp(300))
+        y = prefs.getInt(Prefs.KEY_NAVCARD_Y + displayId, dp(16))
+    }
+
+    init {
+        card.orientation = LinearLayout.HORIZONTAL
+        card.gravity = Gravity.CENTER_VERTICAL
+        card.background = GradientDrawable().apply {
+            setColor(0xF0101012.toInt())
+            cornerRadius = dp(22).toFloat()
+            setStroke(dp(1), 0x33FFFFFF)
+        }
+        card.setPadding(dp(14), dp(12), dp(18), dp(12))
+        card.elevation = dp(8).toFloat()
+
+        arrow.scaleType = ImageView.ScaleType.FIT_CENTER
+        card.addView(arrow, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(12) })
+
+        val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        title.setTextColor(0xFFFFFFFF.toInt())
+        title.textSize = 22f
+        title.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        title.maxLines = 1
+        text.setTextColor(0xE6FFFFFF.toInt())
+        text.textSize = 15f
+        text.maxLines = 2
+        sub.setTextColor(0xFF8E8E93.toInt())
+        sub.textSize = 13f
+        sub.maxLines = 1
+        listOf(title, text, sub).forEach {
+            it.ellipsize = android.text.TextUtils.TruncateAt.END
+            it.maxWidth = dp(210)
+            texts.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        card.addView(texts)
+
+        // Drag to move, tap to open Maps.
+        val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var dragging = false
+        card.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY; startX = params.x; startY = params.y; dragging = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX; val dy = e.rawY - downY
+                    if (!dragging && (abs(dx) > slop || abs(dy) > slop)) dragging = true
+                    if (dragging) {
+                        params.x = (startX + dx).roundToInt().coerceAtLeast(0)
+                        params.y = (startY + dy).roundToInt().coerceAtLeast(0)
+                        try { wm.updateViewLayout(card, params) } catch (ex: Exception) {}
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (dragging) {
+                        prefs.edit().putInt(Prefs.KEY_NAVCARD_X + displayId, params.x)
+                            .putInt(Prefs.KEY_NAVCARD_Y + displayId, params.y).apply()
+                    } else {
+                        v.performClick()
+                        Apps.navPackage(ctx)?.let { Apps.launch(service, it) }
+                    }
+                }
+            }
+            true
+        }
+    }
+
+    /** Show the card with the latest guidance, or hide it when [show] is false or there's none. */
+    fun update(show: Boolean) {
+        val n = MediaListener.nav
+        if (!show || n == null) {
+            hide()
+            return
+        }
+        title.text = n.title.ifBlank { n.text }
+        text.text = if (n.title.isBlank()) "" else n.text
+        text.visibility = if (text.text.isNullOrBlank()) View.GONE else View.VISIBLE
+        sub.text = n.sub
+        sub.visibility = if (n.sub.isBlank()) View.GONE else View.VISIBLE
+        val icon = try { n.icon?.loadDrawable(ctx) } catch (e: Exception) { null }
+        arrow.setImageDrawable(icon)
+        arrow.visibility = if (icon == null) View.GONE else View.VISIBLE
+        if (!shown) {
+            try {
+                wm.addView(card, params)
+                shown = true
+                card.alpha = 0f
+                card.animate().alpha(1f).setDuration(180).start()
+            } catch (e: Exception) {
+                Diag.log("nav card can't show on display $displayId: ${e.message}")
+            }
+        }
+    }
+
+    fun screenWidth(): Int = ctx.resources.displayMetrics.widthPixels
+
+    fun hide() {
+        if (!shown) return
+        shown = false
+        try { wm.removeView(card) } catch (e: Exception) {}
+    }
+
+    private fun dp(v: Int): Int = (v * density).roundToInt()
+}
