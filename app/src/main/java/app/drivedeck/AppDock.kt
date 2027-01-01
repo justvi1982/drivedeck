@@ -28,8 +28,8 @@ import kotlin.math.roundToInt
  * bring it back; a tap on the app (outside the dock) or a few seconds without touching it
  * slides it away again. Ordinary taps always go to the app.
  *
- * Top to bottom: the time, pinned and recent apps, the "play in the back" button and a
- * home button.
+ * Top to bottom: the time, pinned and recent apps, the "play in the back" button, a
+ * split-screen button and a home button.
  *
  * The swipe is caught by a thin strip along the left edge (the middle part of it only).
  */
@@ -105,6 +105,15 @@ class AppDock(
                 hide()
                 service.openBackPanel()
                 true
+            }
+        }, LinearLayout.LayoutParams(dp(54), dp(54)).apply { bottomMargin = dp(12) })
+
+        // Split screen: the app in front moves to one half, then pick the second app.
+        panel.addView(roundButton(R.drawable.ic_split, R.string.cd_split, 0xFFFFFFFF.toInt()).apply {
+            setOnClickListener {
+                bounce(this)
+                hide()
+                service.startSplitScreen(displayId)
             }
         }, LinearLayout.LayoutParams(dp(54), dp(54)).apply { bottomMargin = dp(12) })
 
@@ -228,7 +237,7 @@ class AppDock(
         val size = dp(52)
         val slot = size + dp(14)
         val height = ctx.resources.displayMetrics.heightPixels
-        val fits = ((height - dp(14 + 28 + 66 + 58 + 14 + 12)) / slot).coerceIn(1, 8)
+        val fits = ((height - dp(14 + 28 + 66 + 66 + 58 + 14 + 12)) / slot).coerceIn(1, 8)
 
         val current = service.currentApp(displayId)
         val saved = Prefs.get(ctx).getString(Prefs.KEY_PINS, null)
