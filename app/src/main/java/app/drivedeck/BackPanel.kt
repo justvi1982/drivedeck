@@ -540,6 +540,9 @@ class BackPanel(private val activity: Activity, private val onClose: (() -> Unit
 
     private fun iconButton(icon: Int, desc: Int, onClick: () -> Unit) = ImageButton(activity).apply {
         setImageResource(icon)
+        // The play / pause icons are drawn in the background colour (for the light button on
+        // the home tile); here they sit on a grey circle, so give them the text colour.
+        setColorFilter(color(R.color.text))
         contentDescription = activity.getString(desc)
         background = activity.getDrawable(R.drawable.bg_circle)
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
