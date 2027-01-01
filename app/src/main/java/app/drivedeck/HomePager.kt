@@ -27,6 +27,8 @@ class HomePager(context: Context) : FrameLayout(context) {
     var page = 0
         private set
     var blockView: (() -> View?)? = null
+    /** Sees every touch first (used for dragging apps); returning true takes it. */
+    var touchHook: ((MotionEvent) -> Boolean)? = null
 
     private val density = context.resources.displayMetrics.density
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -85,6 +87,11 @@ class HomePager(context: Context) : FrameLayout(context) {
     }
 
     // ---------------------------------------------------------------- touch
+
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        if (touchHook?.invoke(e) == true) return true
+        return super.dispatchTouchEvent(e)
+    }
 
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
