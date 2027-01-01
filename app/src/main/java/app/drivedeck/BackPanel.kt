@@ -64,13 +64,14 @@ object BackActions {
      * The quick action (long-press on the screen button): a link copied just now goes to the
      * back; otherwise whatever the YouTube app at the front is playing; otherwise the clipboard.
      */
-    fun sendQuick(context: Context) {
+    /** [say]: where messages go (e.g. a bubble by the dock); a normal toast when null. */
+    fun sendQuick(context: Context, say: ((String) -> Unit)? = null) {
         RearLink.init(context)
         val fresh = freshClipboardLink(context)
         when {
-            fresh != null -> sendLink(context, fresh, backToYouTube = true)
-            RearLink.controllerFor(Link.YOUTUBE)?.metadata != null -> sendNowPlaying(context)
-            else -> sendLink(context, clipboardText(context), backToYouTube = true)
+            fresh != null -> sendLink(context, fresh, backToYouTube = true, say = say)
+            RearLink.controllerFor(Link.YOUTUBE)?.metadata != null -> sendNowPlaying(context, say = say)
+            else -> sendLink(context, clipboardText(context), backToYouTube = true, say = say)
         }
     }
 
@@ -79,26 +80,28 @@ object BackActions {
      * looks the video up by its title, channel and length. Together: the back plays along
      * from the same spot. Back only: the back takes over and the front pauses.
      */
-    fun sendNowPlaying(context: Context, onSent: (() -> Unit)? = null) {
+    fun sendNowPlaying(context: Context, onSent: (() -> Unit)? = null, say: ((String) -> Unit)? = null) {
         RearLink.init(context)
+        fun tell(c: Context, msg: String) { if (say != null) say(msg) else toast(c, msg) }
         val c = RearLink.controllerFor(Link.YOUTUBE)
         val meta = c?.metadata
         val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
         if (c == null || title.isNullOrBlank()) {
-            toast(context, context.getString(R.string.rear_no_youtube_front))
+            tell(context, context.getString(R.string.rear_no_youtube_front))
             return
         }
         val channel = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
             ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
         val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-        toast(context, context.getString(R.string.rear_looking_up))
+        tell(context, context.getString(R.string.rear_looking_up))
         val app = context.applicationContext
         val main = Handler(Looper.getMainLooper())
         Thread({
             val id = YouTubeLookup.find(title, channel, duration)
             main.post {
                 if (id == null) {
-                    Toast.makeText(app, R.string.rear_lookup_failed, Toast.LENGTH_LONG).show()
+                    if (say != null) say(app.getString(R.string.rear_lookup_failed))
+                    else Toast.makeText(app, R.string.rear_lookup_failed, Toast.LENGTH_LONG).show()
                     return@post
                 }
                 val state = c.playbackState
@@ -114,7 +117,7 @@ object BackActions {
                     RearLink.playSolo(app, id, pos)
                     try { c.transportControls.pause() } catch (e: Exception) {}
                 }
-                toast(app, if (where.isBlank()) app.getString(R.string.rear_sent_searching) else app.getString(R.string.rear_sent, where))
+                tell(app, if (where.isBlank()) app.getString(R.string.rear_sent_searching) else app.getString(R.string.rear_sent, where))
                 onSent?.invoke()
             }
         }, "yt-lookup").start()
@@ -125,8 +128,9 @@ object BackActions {
      * back, the way the panel's mode says. Returns false if there was no usable link.
      * [backToYouTube]: in Together mode, go back to YouTube at the front afterwards.
      */
-    fun sendLink(context: Context, text: String?, backToYouTube: Boolean): Boolean {
+    fun sendLink(context: Context, text: String?, backToYouTube: Boolean, say: ((String) -> Unit)? = null): Boolean {
         RearLink.init(context)
+        fun tell(msg: String) { if (say != null) say(msg) else toast(context, msg) }
         val yt = Link.youtubeId(text)
         val url = Link.firstUrl(text)
         val where = RearLink.targetedBacks().joinToString { niceName(it.name) }
@@ -135,19 +139,19 @@ object BackActions {
         when {
             yt != null && RearLink.mode == RearLink.MODE_TOGETHER -> {
                 RearLink.playTogether(context, yt, Link.youtubeStartMs(text))
-                toast(context, sent)
+                tell(sent)
                 if (backToYouTube) Apps.launch(context, Link.YOUTUBE)
             }
             yt != null -> {
                 RearLink.playSolo(context, yt, Link.youtubeStartMs(text))
-                toast(context, sent)
+                tell(sent)
             }
             url != null -> {
                 RearLink.openUrl(context, url, Link.appForUrl(url))
-                toast(context, sent)
+                tell(sent)
             }
             else -> {
-                toast(context, context.getString(R.string.rear_no_copied_link))
+                tell(context.getString(R.string.rear_no_copied_link))
                 return false
             }
         }

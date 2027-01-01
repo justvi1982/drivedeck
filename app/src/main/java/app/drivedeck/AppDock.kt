@@ -94,12 +94,14 @@ class AppDock(
         panel.addView(icons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         // Play in the back: tap = what YouTube plays at the front (or a link copied just now);
-        // hold = the back-screen panel.
+        // hold = the back-screen panel. Messages show in a bubble next to the button, on this
+        // screen (a normal toast can land on another of the box's internal screens).
         panel.addView(roundButton(R.drawable.ic_rear, R.string.cd_rear, 0xFF0A84FF.toInt()).apply {
+            val button = this
             setOnClickListener {
                 bounce(this)
-                BackActions.sendQuick(service)
                 keepShown()
+                BackActions.sendQuick(service) { msg -> bubble(msg, button) }
             }
             setOnLongClickListener {
                 hide()
@@ -168,6 +170,7 @@ class AppDock(
     }
 
     fun destroy() {
+        hideBubble.run()
         active = false
         removeSensor()
         hideNow()
@@ -224,6 +227,50 @@ class AppDock(
         if (!sensorAdded) return
         sensorAdded = false
         try { wm.removeView(sensor) } catch (e: Exception) {}
+    }
+
+    // ---------------------------------------------------------------- message bubble
+
+    private val bubbleView = TextView(ctx).apply {
+        setTextColor(0xFFFFFFFF.toInt())
+        textSize = 16f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        background = GradientDrawable().apply {
+            setColor(0xF00A84FF.toInt())
+            cornerRadius = dp(100).toFloat()
+        }
+        setPadding(dp(18), dp(12), dp(18), dp(12))
+        maxWidth = dp(420)
+    }
+    private var bubbleShown = false
+    private val hideBubble = Runnable {
+        if (bubbleShown) {
+            bubbleShown = false
+            try { wm.removeView(bubbleView) } catch (e: Exception) {}
+        }
+    }
+    private val bubbleParams = params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
+        gravity = Gravity.TOP or Gravity.START
+        flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE   // never in the way of taps
+    }
+
+    /** A short message next to [anchor] (or the dock), on this screen. */
+    private fun bubble(msg: String, anchor: View?) {
+        handler.post {
+            bubbleView.text = msg
+            val loc = IntArray(2)
+            anchor?.takeIf { it.isAttachedToWindow }?.getLocationOnScreen(loc)
+            bubbleParams.x = dockWidth + dp(10)
+            bubbleParams.y = if (loc[1] > 0) loc[1] else ctx.resources.displayMetrics.heightPixels / 2
+            try {
+                if (bubbleShown) wm.updateViewLayout(bubbleView, bubbleParams)
+                else { wm.addView(bubbleView, bubbleParams); bubbleShown = true }
+            } catch (e: Exception) {
+                Diag.log("dock bubble failed: ${e.message}")
+            }
+            handler.removeCallbacks(hideBubble)
+            handler.postDelayed(hideBubble, 3500)
+        }
     }
 
     // ---------------------------------------------------------------- content
