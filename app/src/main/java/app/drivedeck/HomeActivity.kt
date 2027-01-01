@@ -41,6 +41,7 @@ import android.text.TextUtils
 import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -427,7 +428,20 @@ class HomeActivity : Activity() {
         if (appliedNight) tiles.setColorFilter(darkMapFilter())
 
         val touch = findViewById<View>(R.id.mapTouch)
-        touch.setOnClickListener { openNavigation() }
+        // Only a real tap opens Maps: a touch that moved (a swipe to the app pages) doesn't.
+        var downX = 0f
+        var downY = 0f
+        var moved = false
+        val slop = android.view.ViewConfiguration.get(this).scaledTouchSlop
+        touch.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; moved = false }
+                MotionEvent.ACTION_MOVE -> if (kotlin.math.abs(e.rawX - downX) > slop ||
+                    kotlin.math.abs(e.rawY - downY) > slop) moved = true
+            }
+            false
+        }
+        touch.setOnClickListener { if (!moved) openNavigation() }
         touch.setOnLongClickListener { chooseNavApp(); true }
     }
 
