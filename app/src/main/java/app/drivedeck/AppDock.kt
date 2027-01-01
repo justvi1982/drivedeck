@@ -24,15 +24,14 @@ import kotlin.math.roundToInt
 
 /**
  * A CarPlay-style dock on the left, over other apps. When an app opens it shows for a
- * moment and slides away, so videos can play full screen; a tap anywhere on the screen
- * brings it back, and it slides away again after a few seconds.
+ * moment and slides away, so videos can play full screen. Swipe in from the left edge to
+ * bring it back; a tap on the app (outside the dock) or a few seconds without touching it
+ * slides it away again. Ordinary taps always go to the app.
  *
  * Top to bottom: the time, pinned and recent apps, the "play in the back" button and a
  * home button.
  *
- * To notice taps without taking them from the app, a 1-pixel window in the corner asks
- * Android for "outside touch" signals: it learns *that* the screen was touched, never where
- * or what, and the touch still goes to the app.
+ * The swipe is caught by a thin strip along the left edge (the middle part of it only).
  */
 class AppDock(
     private val service: HomeGestureService,
@@ -40,7 +39,7 @@ class AppDock(
     private val ctx: Context,
 ) {
     companion object {
-        private const val HIDE_AFTER_OPEN_MS = 2500L
+        private const val HIDE_AFTER_OPEN_MS = 2000L
         private const val HIDE_AFTER_TAP_MS = 4000L
         private const val SLIDE_MS = 220L
     }
@@ -65,10 +64,12 @@ class AppDock(
 
     private val dockParams = params(dockWidth, WindowManager.LayoutParams.MATCH_PARENT).apply {
         gravity = Gravity.TOP or Gravity.START
-    }
-    private val sensorParams = params(1, 1).apply {
-        gravity = Gravity.TOP or Gravity.START
+        // A tap on the app next to the dock slides the dock away (the tap still reaches the app).
         flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+    }
+    /** The edge strip that catches a swipe in from the left. */
+    private val sensorParams = params(dp(14), (ctx.resources.displayMetrics.heightPixels * 0.7f).roundToInt()).apply {
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
     }
     private val hideLater = Runnable { hide() }
 
@@ -118,11 +119,22 @@ class AppDock(
 
         root.addView(panel, FrameLayout.LayoutParams(dockWidth, ViewGroup.LayoutParams.MATCH_PARENT))
 
-        // Any touch elsewhere on the screen: show the dock (or keep it a little longer).
+        // Swipe in from the left edge: show the dock.
+        var edgeDownX = 0f
+        var edgeFired = false
         sensor.setOnTouchListener { _, e ->
-            if (e.actionMasked == MotionEvent.ACTION_OUTSIDE && active) {
-                if (shown) keepShown() else show(HIDE_AFTER_TAP_MS)
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { edgeDownX = e.rawX; edgeFired = false }
+                MotionEvent.ACTION_MOVE -> if (!edgeFired && active && e.rawX - edgeDownX > dp(28)) {
+                    edgeFired = true
+                    show(HIDE_AFTER_TAP_MS)
+                }
             }
+            true
+        }
+        // A tap on the app while the dock is out: slide it away.
+        root.setOnTouchListener { _, e ->
+            if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) hide()
             false
         }
         // Touching the dock itself keeps it open.

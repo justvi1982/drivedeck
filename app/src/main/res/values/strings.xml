@@ -138,6 +138,6 @@
     <string name="opt_own_switcher">Use DriveDeck\'s app switcher (if swiping up and holding shows nothing)</string>
     <string name="split_pick">Open next to it</string>
     <string name="opt_own_split">Use DriveDeck\'s split-screen picker (if double-tapping shows nothing)</string>
-    <string name="opt_app_dock">Dock over apps: slides away, tap the screen to bring it back</string>
+    <string name="opt_app_dock">Dock over apps: slides away, swipe in from the left edge to bring it back</string>
     <string name="opt_nav_card">Arrow card with the next turn while Maps is small or hidden</string>
 </resources>
