@@ -105,6 +105,7 @@
     <string name="panel_delay_hint">How much later the car plays the sound. Picture ahead of the sound? Press +. Behind? Press −. Steps of 0.01 s; hold for 0.1 s.</string>
     <string name="panel_together">Together</string>
     <string name="panel_solo">Back only</string>
+    <string name="rear_continue_back">The back carries on by itself. You can close YouTube or play something else at the front.</string>
     <string name="panel_both">Both</string>
     <string name="panel_stop">Stop</string>
     <string name="panel_mute">Mute</string>

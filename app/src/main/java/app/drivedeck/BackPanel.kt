@@ -455,6 +455,10 @@ class BackPanel(private val activity: Activity, private val onClose: (() -> Unit
             }, LinearLayout.LayoutParams(0, dp(48), 1f))
             modeRow.addView(pill(activity.getString(R.string.panel_solo), !together) {
                 RearLink.mode = RearLink.MODE_SOLO
+                // Playing along right now: the back carries on by itself from here.
+                if (RearLink.continueInBack(activity)) {
+                    Toast.makeText(activity, R.string.rear_continue_back, Toast.LENGTH_LONG).show()
+                }
                 render()
             }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) })
         }

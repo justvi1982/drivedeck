@@ -60,7 +60,7 @@ On DriveDeck, tap the small screen button on the now-playing card. One panel has
 - **Screen:** right, left or both.
 - **Mode:**
   - **Together:** the back plays the same YouTube video as the YouTube app at the front and follows play, pause and skipping. **Sound delay** makes up for the car playing the sound late (press + if the picture is ahead of the sound; steps of 0.01 s, hold for 0.1 s). Netflix and Prime in the back follow the front's play and pause.
-  - **Back only:** the back plays on its own, so the front is free for Spotify and the like.
+  - **Back only:** the back plays on its own, so the front is free for Spotify and the like. Tap it while the back is playing along and the back lets go of the front and carries on by itself, from where it is; you can then close YouTube at the front or play something else.
 - **Play, pause, stop, volume and mute** for the chosen screen(s).
 - **What YouTube plays at the front:** sends the video the YouTube app at the front is playing, from the same spot, without copying anything (DriveDeck looks it up by its title, channel and length). Together: the back plays along, and when YouTube moves on to the next video the back follows by itself. Back only: the back takes over and the front pauses. **Long-pressing the screen button** does the same (or sends a link you copied in the last two minutes).
 - **Mirror the front screen:** the back shows exactly what's on the TBox screen, without sound (the car plays it). Android asks each time: tap **Start now**. Tap **Stop mirroring** (or Stop in the notification) to end it. Netflix and Prime block screen recording and show black in the back: use Open / Play copied link for those. The kids can close it with ✕.

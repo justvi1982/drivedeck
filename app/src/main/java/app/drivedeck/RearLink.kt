@@ -202,6 +202,33 @@ object RearLink {
         worker.post { sendOnce(cmd("vol").put("mute", muted)) }
     }
 
+    /** The back is playing along with the front right now (YouTube, Netflix or Prime). */
+    val following: Boolean get() = ytVideo != null || followPkg != null
+
+    /**
+     * Let go of the front: what the back plays along with now carries on in the back on its
+     * own, so the front can close YouTube or play something else. Returns false if the back
+     * wasn't following anything.
+     */
+    fun continueInBack(context: Context): Boolean {
+        init(context)
+        if (!following) return false
+        worker.post {
+            ytVideo?.let { video ->
+                ytVideo = null
+                lookupTitle = null
+                val pos = lastSentPos + if (lastSentPlaying && lastSentAt > 0L) {
+                    SystemClock.elapsedRealtime() - lastSentAt
+                } else 0L
+                // The back's YouTube player switches to playing on its own from where it is.
+                sendOnce(Link.msg("play", Link.ROLE_FRONT).put("to", ytTo).put("v", video).put("p", pos))
+            }
+            // Netflix / Prime in the back just stop following the front's play and pause.
+            followPkg = null
+        }
+        return true
+    }
+
     /** Stop the back screens that are playing along. */
     fun stopTogether(context: Context) {
         init(context)
@@ -286,6 +313,9 @@ object RearLink {
         // DriveDeck's own front player: follow it exactly, picture as late as the car's sound.
         if (FrontPlayerActivity.videoId == video) {
             ytLastSession = now
+            lastSentPos = (FrontPlayerActivity.positionNow() - delayMs).coerceAtLeast(0L)
+            lastSentAt = now
+            lastSentPlaying = FrontPlayerActivity.playing
             send(
                 Link.msg("yt", Link.ROLE_FRONT)
                     .put("to", ytTo)
@@ -345,6 +375,8 @@ object RearLink {
         // The front's sound comes through the car a little late, so the back plays a little behind.
         val pos = positionOf(state) - (if (playing) delayMs else 0)
         lastSentPos = pos.coerceAtLeast(0L)
+        lastSentAt = now
+        lastSentPlaying = playing
         send(
             Link.msg("yt", Link.ROLE_FRONT)
                 .put("to", ytTo)
@@ -355,6 +387,8 @@ object RearLink {
     }
 
     private var lastSentPos = 0L
+    private var lastSentAt = 0L
+    private var lastSentPlaying = false
 
     /** The new video YouTube moved on to has been looked up (id null: not found). */
     private fun onLookedUp(title: String, id: String?) {
