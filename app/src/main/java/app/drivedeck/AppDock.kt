@@ -74,11 +74,16 @@ class AppDock(
     init {
         panel.orientation = LinearLayout.VERTICAL
         panel.gravity = Gravity.CENTER_HORIZONTAL
-        panel.background = GradientDrawable().apply {
-            setColor(0xEB141416.toInt())
+        // Liquid-glass look: smoky, see-through, lighter at the top, with a bright rim.
+        panel.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0x8C2A2A2E.toInt(), 0x73141416, 0x8C1C1C1E.toInt()),
+        ).apply {
             val r = dp(26).toFloat()
             cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
+            setStroke(dp(1), 0x59FFFFFF)
         }
+        panel.elevation = dp(10).toFloat()
         panel.setPadding(0, dp(14), 0, dp(14))
         panel.isClickable = true   // touches on the dock's background stay on the dock
 
@@ -320,9 +325,12 @@ class AppDock(
         imageTintList = ColorStateList.valueOf(tint)
         contentDescription = ctx.getString(desc)
         scaleType = ImageView.ScaleType.FIT_CENTER
-        background = GradientDrawable().apply {
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0x4DFFFFFF, 0x1AFFFFFF, 0x33FFFFFF),
+        ).apply {
             shape = GradientDrawable.OVAL
-            setColor(0xFF2C2C2E.toInt())
+            setStroke(dp(1), 0x66FFFFFF)
         }
         setPadding(dp(15), dp(15), dp(15), dp(15))
         isClickable = true

@@ -149,4 +149,5 @@
     <string name="place_office">Office</string>
     <string name="place_address_title">Address for %1$s</string>
     <string name="place_hint">Street and number, town</string>
+    <string name="save">Save</string>
 </resources>
