@@ -1341,8 +1341,8 @@ class HomeActivity : Activity() {
             )
             return
         }
-        val keys = arrayOf(Prefs.KEY_APP_DOCK, Prefs.KEY_NAVCARD, Prefs.KEY_MINI_PLAYER, Prefs.KEY_HOME_BUTTON, Prefs.KEY_SWIPE_HOME, Prefs.KEY_SHOW_ON_HOME, Prefs.KEY_OWN_SWITCHER, Prefs.KEY_OWN_SPLIT)
-        val defaults = booleanArrayOf(true, true, true, true, true, false, false, false)
+        val keys = arrayOf(Prefs.KEY_APP_DOCK, Prefs.KEY_NAVCARD, Prefs.KEY_NAVCARD_ALWAYS, Prefs.KEY_MINI_PLAYER, Prefs.KEY_HOME_BUTTON, Prefs.KEY_SWIPE_HOME, Prefs.KEY_SHOW_ON_HOME, Prefs.KEY_OWN_SWITCHER, Prefs.KEY_OWN_SPLIT)
+        val defaults = booleanArrayOf(true, true, false, true, true, true, false, false, false)
         val checked = BooleanArray(keys.size) { prefs.getBoolean(keys[it], defaults[it]) }
         AlertDialog.Builder(this)
             .setTitle(R.string.home_controls)
@@ -1350,6 +1350,7 @@ class HomeActivity : Activity() {
                 arrayOf(
                     getString(R.string.opt_app_dock),
                     getString(R.string.opt_nav_card),
+                    getString(R.string.opt_nav_card_always),
                     getString(R.string.opt_mini_player),
                     getString(R.string.opt_home_button),
                     getString(R.string.opt_swipe_home),

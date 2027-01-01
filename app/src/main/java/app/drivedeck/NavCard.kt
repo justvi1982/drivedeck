@@ -18,14 +18,38 @@ import kotlin.math.roundToInt
 
 /**
  * A small floating card with Google Maps' next turn: arrow, distance, street and arrival.
- * Shown over other apps while navigating, when Maps itself is out of sight or only a
- * narrow window. Drag it anywhere; tap it to open Maps.
+ * Over other apps while navigating, when Maps itself is out of sight or only a narrow
+ * window. Like a CarPlay alert it only pops up when there's something to do: for a few
+ * seconds when a new instruction comes, and from [NEAR_M] before a turn until it's taken
+ * (unless set to always show). Drag it anywhere; tap it to open Maps.
  */
 class NavCard(
     private val service: HomeGestureService,
     private val displayId: Int,
     private val ctx: Context,
 ) {
+    companion object {
+        private const val NEW_STEP_MS = 7000L
+        private const val NEAR_M = 400.0
+        private val DISTANCE = Regex("""(\d+(?:[.,]\d+)?)\s*(km|m|mi|ft|yd)\b""", RegexOption.IGNORE_CASE)
+
+        /** The distance in a text like "300 m" or "1,2 km", in metres, or null. */
+        fun metres(text: String): Double? {
+            val m = DISTANCE.find(text) ?: return null
+            val v = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
+            return when (m.groupValues[2].lowercase()) {
+                "km" -> v * 1000
+                "mi" -> v * 1609.34
+                "ft" -> v * 0.3048
+                "yd" -> v * 0.9144
+                else -> v
+            }
+        }
+    }
+
+    private var stepKey: String? = null
+    private var showUntil = 0L
+
     private val wm: WindowManager = ctx.getSystemService(WindowManager::class.java)
     private val density = ctx.resources.displayMetrics.density
     private val prefs = Prefs.get(ctx)
@@ -118,6 +142,21 @@ class NavCard(
     fun update(show: Boolean) {
         val n = MediaListener.nav
         if (!show || n == null) {
+            hide()
+            if (n == null) stepKey = null
+            return
+        }
+        // Only pop up when there's something to do.
+        val now = android.os.SystemClock.elapsedRealtime()
+        val distance = metres(n.title) ?: metres(n.text)
+        val key = (n.text.ifBlank { n.title.replace(DISTANCE, "") }).trim()
+        if (key != stepKey) {
+            stepKey = key
+            showUntil = now + NEW_STEP_MS
+        }
+        val always = prefs.getBoolean(Prefs.KEY_NAVCARD_ALWAYS, false)
+        val near = distance != null && distance <= NEAR_M
+        if (!always && !near && now >= showUntil) {
             hide()
             return
         }
