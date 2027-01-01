@@ -68,7 +68,7 @@ class AppDock(
         flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
     }
     /** The edge strip that catches a swipe in from the left. */
-    private val sensorParams = params(dp(14), (ctx.resources.displayMetrics.heightPixels * 0.7f).roundToInt()).apply {
+    private val sensorParams = params(dp(30), (ctx.resources.displayMetrics.heightPixels * 0.8f).roundToInt()).apply {
         gravity = Gravity.CENTER_VERTICAL or Gravity.START
     }
     private val hideLater = Runnable { hide() }
@@ -134,7 +134,7 @@ class AppDock(
         sensor.setOnTouchListener { _, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { edgeDownX = e.rawX; edgeFired = false }
-                MotionEvent.ACTION_MOVE -> if (!edgeFired && active && e.rawX - edgeDownX > dp(28)) {
+                MotionEvent.ACTION_MOVE -> if (!edgeFired && active && e.rawX - edgeDownX > dp(18)) {
                     edgeFired = true
                     show(HIDE_AFTER_TAP_MS)
                 }
