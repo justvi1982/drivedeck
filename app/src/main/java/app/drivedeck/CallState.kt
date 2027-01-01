@@ -21,6 +21,10 @@ object CallState {
     @Volatile var callPackage: String? = null
         private set
 
+    /** The phone app's call pop-up (a window floating over the apps) is on screen. */
+    @Volatile var fromWindow = false
+    @Volatile var windowPackage: String? = null
+
     /** Called by the notification listener with all current notifications. Returns true if it changed. */
     fun update(context: Context, all: List<StatusBarNotification>): Boolean {
         val phonePkg = Apps.phonePackage(context)
@@ -50,10 +54,10 @@ object CallState {
         false
     }
 
-    fun inCall(context: Context): Boolean = fromNotification || audioInCall(context)
+    fun inCall(context: Context): Boolean = fromNotification || fromWindow || audioInCall(context)
 
     /** The app that shows the call screen. */
-    fun phoneApp(context: Context): String? = callPackage ?: Apps.phonePackage(context)
+    fun phoneApp(context: Context): String? = callPackage ?: Apps.phonePackage(context) ?: windowPackage
 
     /** Bring the call screen back, on [displayId] if given. */
     fun open(context: Context, displayId: Int? = null) {

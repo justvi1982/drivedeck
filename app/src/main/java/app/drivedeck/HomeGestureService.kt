@@ -117,6 +117,12 @@ class HomeGestureService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        // Windows appearing or going (like the phone app's call pop-up): look again shortly.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+            (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName?.toString() != packageName)) {
+            handler.removeCallbacks(callScan)
+            handler.postDelayed(callScan, 300)
+        }
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         // Our own windows (including these overlays appearing) say nothing about which app is open.
@@ -304,6 +310,80 @@ class HomeGestureService : AccessibilityService() {
         }
         refreshNav()
         refreshCall()
+    }
+
+    private var lastOverlays = ""
+
+    /**
+     * Look for the phone app's call pop-up: a window of the phone app that floats over the
+     * apps (not a normal app screen). Floating windows of other apps are written to the
+     * status screen's log, so a pop-up from an unexpected app can be spotted.
+     */
+    private val callScan = Runnable {
+        val all = ArrayList<AccessibilityWindowInfo>()
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                val map = windowsOnAllDisplays
+                for (i in 0 until map.size()) all.addAll(map.valueAt(i))
+            } else {
+                all.addAll(windows)
+            }
+        } catch (e: Exception) {
+        }
+        val phone = Apps.phonePackage(this)
+        var popup: String? = null
+        val overlays = ArrayList<String>()
+        for (w in all) {
+            if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION ||
+                w.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD ||
+                w.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue
+            val pkg = try { w.root?.packageName?.toString() } catch (e: Exception) { null } ?: continue
+            if (pkg == packageName || pkg == "com.android.systemui") continue
+            overlays.add("$pkg(${w.type})")
+            val p = pkg.lowercase()
+            if (pkg == phone || p.contains("bluetooth") || p.contains("btphone") || p.contains("phone") ||
+                p.contains("call") || p.contains("dial") || p.contains("telecom")) {
+                if (popup == null && !CallState.fromWindow) describePopup(w)
+                popup = pkg
+            }
+        }
+        val key = overlays.sorted().joinToString(", ")
+        if (key != lastOverlays) {
+            lastOverlays = key
+            Diag.log(if (key.isEmpty()) "no floating windows" else "floating windows: $key")
+        }
+        val now = popup != null
+        if (now != CallState.fromWindow) {
+            CallState.fromWindow = now
+            CallState.windowPackage = popup
+            Diag.log(if (now) "call pop-up seen: $popup" else "call pop-up gone")
+            refreshCall()
+        }
+    }
+
+    /**
+     * Write the pop-up's size and its buttons to the log, once when it appears, so a way to
+     * shrink or hide it (a minimise button, say) can be found from the status screen.
+     */
+    private fun describePopup(w: AccessibilityWindowInfo) {
+        try {
+            val r = android.graphics.Rect()
+            w.getBoundsInScreen(r)
+            val found = ArrayList<String>()
+            fun walk(n: android.view.accessibility.AccessibilityNodeInfo?, depth: Int) {
+                if (n == null || depth > 12 || found.size > 14) return
+                if (n.isClickable) {
+                    val id = n.viewIdResourceName?.substringAfter(":id/")
+                    val t = (n.text ?: n.contentDescription)?.toString()?.take(20)
+                    found.add(listOfNotNull(id, t).joinToString("/").ifEmpty { n.className?.toString()?.substringAfterLast('.') ?: "?" })
+                }
+                for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+            }
+            walk(w.root, 0)
+            Diag.log("pop-up ${r.width()}x${r.height()} at ${r.left},${r.top} on display ${if (Build.VERSION.SDK_INT >= 33) w.displayId else 0}, buttons: ${found.joinToString(", ")}")
+        } catch (e: Exception) {
+            Diag.log("pop-up unreadable: ${e.javaClass.simpleName}")
+        }
     }
 
     /** The orange call indicator: on every display with an app open, except over the call screen itself. */
