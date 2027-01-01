@@ -23,9 +23,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * A CarPlay-style dock on the left, over other apps. When an app opens it shows for a
- * moment and slides away, so videos can play full screen. Swipe in from the left edge to
- * bring it back; a tap on the app (outside the dock) or a few seconds without touching it
+ * A CarPlay-style dock on the left, over other apps. It stays out of sight, so videos can
+ * play full screen. Swipe in from the left edge to bring it; a tap on the app (outside the dock) or a few seconds without touching it
  * slides it away again. Ordinary taps always go to the app.
  *
  * Top to bottom: the time, pinned and recent apps, the "play in the back" button, a
@@ -39,7 +38,6 @@ class AppDock(
     private val ctx: Context,
 ) {
     companion object {
-        private const val HIDE_AFTER_OPEN_MS = 2000L
         private const val HIDE_AFTER_TAP_MS = 4000L
         private const val SLIDE_MS = 220L
     }
@@ -161,8 +159,8 @@ class AppDock(
     fun setActive(on: Boolean, appChanged: Boolean) {
         active = on
         if (on) {
+            // The dock stays out of sight when an app opens; only a swipe from the edge brings it.
             addSensor()
-            if (appChanged) show(HIDE_AFTER_OPEN_MS)
         } else {
             removeSensor()
             hideNow()
