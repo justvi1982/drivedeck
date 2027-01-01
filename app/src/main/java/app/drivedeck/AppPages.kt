@@ -100,7 +100,39 @@ class AppPages(
     private fun ordered(list: List<AppEntry>): List<String> {
         val known = list.map { it.packageName }
         val saved = prefs.getString(Prefs.KEY_APP_ORDER, null)?.split(",")?.filter { it in known }.orEmpty()
-        return saved + known.filter { it !in saved }
+        var order = saved + known.filter { it !in saved }
+        if (!prefs.getBoolean(Prefs.KEY_FIRST_PAGE_SET, false)) {
+            // One time: put the chosen ten on the first page, in this order; the rest follow.
+            val first = firstPage(list)
+            order = first + order.filter { it !in first }
+            prefs.edit()
+                .putString(Prefs.KEY_APP_ORDER, order.joinToString(","))
+                .putBoolean(Prefs.KEY_FIRST_PAGE_SET, true)
+                .apply()
+        }
+        return order
+    }
+
+    /** Ziggo GO, Spotify, YouTube, Claude, Netflix, phone, Flitsmeister, Maps, Settings, Play Store. */
+    private fun firstPage(list: List<AppEntry>): List<String> {
+        fun find(pkgs: List<String>, labels: List<String>): String? =
+            list.firstOrNull { it.packageName in pkgs }?.packageName
+                ?: list.firstOrNull { a -> labels.any { a.label.trim().equals(it, ignoreCase = true) } }?.packageName
+                ?: list.firstOrNull { a -> labels.any { a.label.contains(it, ignoreCase = true) } }?.packageName
+        val picks = listOf(
+            find(listOf("com.lgi.ziggotv", "com.lgi.orionandroid"), listOf("Ziggo GO", "Ziggo")),
+            find(listOf("com.spotify.music"), listOf("Spotify")),
+            find(listOf("com.google.android.youtube"), listOf("YouTube")),
+            find(listOf("com.anthropic.claude"), listOf("Claude")),
+            find(listOf("com.netflix.mediaclient"), listOf("Netflix")),
+            Apps.phonePackage(act)?.takeIf { p -> list.any { it.packageName == p } }
+                ?: find(emptyList(), listOf("Phone", "Telefoon", "Bluetooth")),
+            find(listOf("nl.flitsmeister"), listOf("Flitsmeister")),
+            find(listOf("com.google.android.apps.maps"), listOf("Maps")),
+            find(listOf("com.android.settings"), listOf("Settings", "Instellingen")),
+            find(listOf("com.android.vending"), listOf("Play Store")),
+        )
+        return picks.filterNotNull().distinct()
     }
 
     private fun save() {
