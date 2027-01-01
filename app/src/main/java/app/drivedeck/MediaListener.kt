@@ -82,11 +82,11 @@ class MediaListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (isWatched(sbn.packageName)) rebuildNow()
+        if (isWatched(sbn.packageName) || CallState.isWatched(this, sbn)) rebuildNow()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (isWatched(sbn.packageName)) rebuildNow()
+        if (isWatched(sbn.packageName) || CallState.isWatched(this, sbn)) rebuildNow()
     }
 
     private fun isWatched(pkg: String): Boolean =
@@ -122,6 +122,7 @@ class MediaListener : NotificationListenerService() {
         }
         if ((newNav == null) != (nav == null)) Diag.log(if (newNav == null) "navigation ended" else "navigation: ${newNav.title}")
         nav = newNav
+        CallState.update(this, all)
 
         notifyListeners()
     }

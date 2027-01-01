@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -72,7 +73,8 @@ class HomeGestureService : AccessibilityService() {
     private val overlays = HashMap<Int, DisplayOverlay>()
     private val docks = HashMap<Int, AppDock>()
     private val navCards = HashMap<Int, NavCard>()
-    private val navListener: () -> Unit = { refreshNav() }
+    private val navListener: () -> Unit = { refreshNav(); refreshCall() }
+    private var modeListener: Any? = null
     private val navTick = object : Runnable {
         override fun run() {
             refreshNav()
@@ -102,6 +104,15 @@ class HomeGestureService : AccessibilityService() {
         instance = this
         Diag.log("service connected")
         MediaListener.addListener(navListener)
+        // A call also shows as the audio switching to call mode.
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                val l = AudioManager.OnModeChangedListener { handler.post { refreshCall() } }
+                getSystemService(AudioManager::class.java)?.addOnModeChangedListener(mainExecutor, l)
+                modeListener = l
+            } catch (e: Exception) {
+            }
+        }
         syncDisplays()
     }
 
@@ -139,6 +150,11 @@ class HomeGestureService : AccessibilityService() {
         navCards.values.forEach { it.hide() }
         navCards.clear()
         MediaListener.removeListener(navListener)
+        if (Build.VERSION.SDK_INT >= 31) {
+            (modeListener as? AudioManager.OnModeChangedListener)?.let {
+                try { getSystemService(AudioManager::class.java)?.removeOnModeChangedListener(it) } catch (e: Exception) {}
+            }
+        }
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -287,6 +303,17 @@ class HomeGestureService : AccessibilityService() {
             dock.setActive(on, changed)
         }
         refreshNav()
+        refreshCall()
+    }
+
+    /** The orange call indicator: on every display with an app open, except over the call screen itself. */
+    private fun refreshCall() {
+        if (!::prefs.isInitialized) return
+        val calling = CallState.inCall(this)
+        val phone = CallState.phoneApp(this)
+        for ((id, dock) in docks) {
+            dock.setCall(calling, foreground[id] != phone)
+        }
     }
 
     /**

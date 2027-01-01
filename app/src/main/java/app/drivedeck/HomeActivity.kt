@@ -31,6 +31,7 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -122,7 +123,7 @@ class HomeActivity : Activity() {
 
     // Light / dark
     private var appliedNight = true
-    private val alertListener: () -> Unit = { renderTile(); renderNav() }
+    private val alertListener: () -> Unit = { renderTile(); renderNav(); renderCall() }
     private var lastSavedLocation = 0L
 
     // Media
@@ -584,6 +585,34 @@ class HomeActivity : Activity() {
         clock.text = SimpleDateFormat(pattern, loc).format(now)
         findViewById<TextView>(R.id.clockDate)?.text =
             SimpleDateFormat("EEE d MMM", loc).format(now).replace(".", "")
+        renderCall()
+    }
+
+    private var callShown: Boolean? = null
+    private var clockBackground: android.graphics.drawable.Drawable? = null
+
+    /** During a call the time sits on an orange pill, like CarPlay; tapping it opens the call. */
+    private fun renderCall() {
+        if (!::clock.isInitialized) return
+        val calling = CallState.inCall(this)
+        if (calling == callShown) return
+        if (callShown == null) clockBackground = clock.background
+        callShown = calling
+        if (calling) {
+            clock.background = GradientDrawable().apply {
+                setColor(0xFFFF9F0A.toInt())
+                cornerRadius = 100f * resources.displayMetrics.density
+            }
+            clock.setTextColor(0xFFFFFFFF.toInt())
+            clock.setOnClickListener { CallState.open(this, display?.displayId) }
+        } else {
+            clock.background = clockBackground
+            clock.setTextColor(getColor(R.color.text))
+            clock.setOnClickListener(null)
+            clock.isClickable = true
+        }
+        val pad = (if (calling) 10f else 4f) * resources.displayMetrics.density
+        clock.setPadding(pad.toInt(), clock.paddingTop, pad.toInt(), clock.paddingBottom)
     }
 
     // ---------------------------------------------------------------- dock & drawer

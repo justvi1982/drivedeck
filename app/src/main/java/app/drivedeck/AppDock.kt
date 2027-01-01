@@ -95,7 +95,13 @@ class AppDock(
         clock.gravity = Gravity.CENTER
         clock.textAlignment = View.TEXT_ALIGNMENT_CENTER
         clock.maxLines = 1
-        panel.addView(clock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        panel.addView(clock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginStart = dp(8); marginEnd = dp(8)
+        })
+        // During a call the time sits on an orange pill, like CarPlay; tap it for the call screen.
+        clock.setOnClickListener {
+            if (inCall) { hide(); CallState.open(service, displayId) }
+        }
 
         // The date under the time, smaller and a little dimmer.
         date.setTextColor(0xB3FFFFFF.toInt())
@@ -189,7 +195,72 @@ class AppDock(
         }
     }
 
+    // ---------------------------------------------------------------- call indicator
+
+    private var inCall = false
+    private var callPillShown = false
+    private val callPill = LinearLayout(ctx).apply {
+        gravity = Gravity.CENTER
+        background = GradientDrawable().apply {
+            setColor(0xF2FF9F0A.toInt())
+            cornerRadius = dp(100).toFloat()
+        }
+        elevation = dp(6).toFloat()
+        setPadding(dp(14), dp(7), dp(14), dp(7))
+        addView(ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_phone_handset)
+            setColorFilter(0xFFFFFFFF.toInt())
+        }, LinearLayout.LayoutParams(dp(20), dp(20)))
+        contentDescription = ctx.getString(R.string.cd_call)
+        setOnClickListener {
+            bounce(this)
+            CallState.open(service, displayId)
+        }
+    }
+    private val callParams = params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
+        gravity = Gravity.TOP or Gravity.START
+        x = dp(8)
+        y = (ctx.resources.displayMetrics.heightPixels * 0.15f).roundToInt()
+    }
+
+    /**
+     * [on]: a call is going on. [pill]: show the small orange call button over the app here
+     * (not when the call screen itself is in front).
+     */
+    fun setCall(on: Boolean, pill: Boolean) {
+        if (on != inCall) {
+            inCall = on
+            styleClock()
+        }
+        val want = on && pill && active
+        if (want && !callPillShown) {
+            try {
+                wm.addView(callPill, callParams)
+                callPillShown = true
+            } catch (e: Exception) {
+                Diag.log("call pill failed on display $displayId: ${e.message}")
+            }
+        } else if (!want && callPillShown) {
+            callPillShown = false
+            try { wm.removeView(callPill) } catch (e: Exception) {}
+        }
+    }
+
+    private fun styleClock() {
+        if (inCall) {
+            clock.background = GradientDrawable().apply {
+                setColor(0xFFFF9F0A.toInt())
+                cornerRadius = dp(100).toFloat()
+            }
+            clock.setPadding(0, dp(3), 0, dp(3))
+        } else {
+            clock.background = null
+            clock.setPadding(0, 0, 0, 0)
+        }
+    }
+
     fun destroy() {
+        setCall(false, false)
         hideBubble.run()
         active = false
         removeSensor()
