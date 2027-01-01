@@ -144,4 +144,9 @@
     <string name="nav_need_access">Tap here so DriveDeck may read Maps\' directions (switch on \"DriveDeck now playing\")</string>
     <string name="opt_mini_player">Keep YouTube playing in a small window on the home screen</string>
     <string name="opt_nav_card_always">Arrow card: always visible, not only near a turn</string>
+    <string name="place_home">Home</string>
+    <string name="place_work">Work</string>
+    <string name="place_office">Office</string>
+    <string name="place_address_title">Address for %1$s</string>
+    <string name="place_hint">Street and number, town</string>
 </resources>

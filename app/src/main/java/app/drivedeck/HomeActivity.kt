@@ -192,6 +192,7 @@ class HomeActivity : Activity() {
         setupMedia()
         setupApps()
         setupPager()
+        Places(this, mapCard) { navPackage() }.attach()
         RearLink.init(this)
 
         updateClock()
