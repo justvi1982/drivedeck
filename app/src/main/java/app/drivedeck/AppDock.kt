@@ -77,11 +77,11 @@ class AppDock(
         // Liquid-glass look: smoky, see-through, lighter at the top, with a bright rim.
         panel.background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0x8C2A2A2E.toInt(), 0x73141416, 0x8C1C1C1E.toInt()),
+            intArrayOf(0xE61C1C1E.toInt(), 0xE0101012.toInt(), 0xE6141416.toInt()),
         ).apply {
             val r = dp(26).toFloat()
             cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
-            setStroke(dp(1), 0x59FFFFFF)
+            setStroke(dp(1), 0x2EFFFFFF)
         }
         panel.elevation = dp(10).toFloat()
         panel.setPadding(0, dp(14), 0, dp(14))
@@ -327,10 +327,10 @@ class AppDock(
         scaleType = ImageView.ScaleType.FIT_CENTER
         background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0x4DFFFFFF, 0x1AFFFFFF, 0x33FFFFFF),
+            intArrayOf(0x33FFFFFF, 0x14FFFFFF, 0x24FFFFFF),
         ).apply {
             shape = GradientDrawable.OVAL
-            setStroke(dp(1), 0x66FFFFFF)
+            setStroke(dp(1), 0x40FFFFFF)
         }
         setPadding(dp(15), dp(15), dp(15), dp(15))
         isClickable = true
