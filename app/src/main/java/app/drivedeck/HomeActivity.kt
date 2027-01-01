@@ -517,7 +517,7 @@ class HomeActivity : Activity() {
         val lp = content.layoutParams
         parent.removeView(content)
         pager = HomePager(this)
-        pager.blockView = { mapCard }   // swipes on the map still move the map
+        // A sideways swipe over the map tile turns the page too (like CarPlay); only a tap opens Maps.
         pager.addPage(content)
         parent.addView(pager, index, lp)
         appPages = AppPages(
