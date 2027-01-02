@@ -394,6 +394,8 @@ class HomeActivity : Activity() {
         tileText = findViewById(R.id.tileText)
         navCard = findViewById(R.id.navCard)
         navIcon = findViewById(R.id.navIcon)
+        // Light-blue arrow, like the arrow card over apps.
+        navIcon.setColorFilter(0xFF5AC8FA.toInt(), android.graphics.PorterDuff.Mode.SRC_IN)
         navTitle = findViewById(R.id.navTitle)
         navText = findViewById(R.id.navText)
         navSub = findViewById(R.id.navSub)
