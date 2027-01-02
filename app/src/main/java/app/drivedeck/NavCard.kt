@@ -63,6 +63,9 @@ class NavCard(
     private val text = TextView(ctx)
     private val sub = TextView(ctx)
 
+    /** Width of the card: a squarish tile, like CarPlay's turn card. */
+    private val cardWidth = dp(236)
+
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -72,42 +75,51 @@ class NavCard(
         PixelFormat.TRANSLUCENT,
     ).apply {
         gravity = Gravity.TOP or Gravity.START
+        // Top right corner unless moved.
         val w = ctx.resources.displayMetrics.widthPixels
-        x = prefs.getInt(Prefs.KEY_NAVCARD_X + displayId, w - dp(300))
-        y = prefs.getInt(Prefs.KEY_NAVCARD_Y + displayId, dp(16))
+        x = prefs.getInt(Prefs.KEY_NAVCARD_X + displayId, w - cardWidth - dp(14))
+        y = prefs.getInt(Prefs.KEY_NAVCARD_Y + displayId, dp(14))
     }
 
     init {
-        card.orientation = LinearLayout.HORIZONTAL
-        card.gravity = Gravity.CENTER_VERTICAL
+        card.orientation = LinearLayout.VERTICAL
         card.background = GradientDrawable().apply {
             setColor(0xF0101012.toInt())
             cornerRadius = dp(22).toFloat()
             setStroke(dp(1), 0x33FFFFFF)
         }
-        card.setPadding(dp(14), dp(12), dp(18), dp(12))
+        card.setPadding(dp(16), dp(14), dp(16), dp(14))
         card.elevation = dp(8).toFloat()
+        card.minimumWidth = cardWidth
 
+        // Top: big arrow and the distance next to it.
+        val top = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         arrow.scaleType = ImageView.ScaleType.FIT_CENTER
-        card.addView(arrow, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(12) })
-
-        val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        top.addView(arrow, LinearLayout.LayoutParams(dp(60), dp(60)).apply { marginEnd = dp(12) })
         title.setTextColor(0xFFFFFFFF.toInt())
-        title.textSize = 22f
+        title.textSize = 28f
         title.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         title.maxLines = 1
-        text.setTextColor(0xE6FFFFFF.toInt())
-        text.textSize = 15f
-        text.maxLines = 2
+        title.ellipsize = android.text.TextUtils.TruncateAt.END
+        top.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        card.addView(top, LinearLayout.LayoutParams(cardWidth - dp(32), ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // Below: the street / instruction, then arrival.
+        text.setTextColor(0xF2FFFFFF.toInt())
+        text.textSize = 18f
+        text.maxLines = 3
         sub.setTextColor(0xFF8E8E93.toInt())
-        sub.textSize = 13f
-        sub.maxLines = 1
-        listOf(title, text, sub).forEach {
+        sub.textSize = 14f
+        sub.maxLines = 2
+        listOf(text, sub).forEach {
             it.ellipsize = android.text.TextUtils.TruncateAt.END
-            it.maxWidth = dp(210)
-            texts.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            card.addView(it, LinearLayout.LayoutParams(cardWidth - dp(32), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(8)
+            })
         }
-        card.addView(texts)
 
         // Drag to move, flick sideways to dismiss (until the next instruction), tap to open Maps.
         val slop = ViewConfiguration.get(ctx).scaledTouchSlop

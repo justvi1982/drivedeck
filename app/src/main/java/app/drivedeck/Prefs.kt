@@ -35,8 +35,8 @@ object Prefs {
     /** Set once the first app page has been filled with the chosen ten apps. */
     const val KEY_FIRST_PAGE_SET = "first_page_set_v1"
     const val KEY_PLACE_PREFIX = "place_"
-    const val KEY_NAVCARD_X = "nav_card_x_"
-    const val KEY_NAVCARD_Y = "nav_card_y_"
+    const val KEY_NAVCARD_X = "nav_card2_x_"
+    const val KEY_NAVCARD_Y = "nav_card2_y_"
 
     const val DEFAULT_TILE_APP = "nl.flitsmeister"
     const val MAX_PINS = 2
