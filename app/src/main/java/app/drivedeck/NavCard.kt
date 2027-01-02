@@ -86,7 +86,8 @@ class NavCard(
         card.background = GradientDrawable().apply {
             setColor(0xF0101012.toInt())
             cornerRadius = dp(22).toFloat()
-            setStroke(dp(1), 0x33FFFFFF)
+            // A clear light rim, so the dark card stands out on a dark map at night too.
+            setStroke(dp(2), 0x73FFFFFF)
         }
         card.setPadding(dp(16), dp(14), dp(16), dp(14))
         card.elevation = dp(8).toFloat()
@@ -98,6 +99,8 @@ class NavCard(
             gravity = Gravity.CENTER_VERTICAL
         }
         arrow.scaleType = ImageView.ScaleType.FIT_CENTER
+        // The arrow in an accent colour (Maps draws it in one colour on a clear background).
+        arrow.setColorFilter(0xFF5AC8FA.toInt(), android.graphics.PorterDuff.Mode.SRC_IN)
         top.addView(arrow, LinearLayout.LayoutParams(dp(60), dp(60)).apply { marginEnd = dp(12) })
         title.setTextColor(0xFFFFFFFF.toInt())
         title.textSize = 28f
