@@ -437,11 +437,12 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- All-apps drawer, shown over the dashboard -->
+    <!-- All-apps drawer, shown over the dashboard; the left rail (dock) stays visible -->
     <LinearLayout
         android:id="@+id/drawer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:layout_marginStart="98dp"
         android:background="@color/drawer_bg"
         android:clickable="true"
         android:focusable="true"

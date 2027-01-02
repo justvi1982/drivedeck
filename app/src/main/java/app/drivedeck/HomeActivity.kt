@@ -505,6 +505,11 @@ class HomeActivity : Activity() {
         }
         val btnApps = findViewById<View>(R.id.btnApps)
         btnApps.setOnClickListener {
+            // With all apps open, the same button closes them again.
+            if (drawer.visibility == View.VISIBLE) {
+                closeDrawer()
+                return@setOnClickListener
+            }
             // On the app pages this button goes back to the dashboard; there it opens all apps.
             if (::pager.isInitialized && pager.page > 0) {
                 if (::appPages.isInitialized) appPages.exitEdit()
