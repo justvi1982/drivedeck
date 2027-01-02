@@ -341,8 +341,10 @@ class HomeGestureService : AccessibilityService() {
             if (pkg == packageName || pkg == "com.android.systemui") continue
             overlays.add("$pkg(${w.type})")
             val p = pkg.lowercase()
+            // On the TBox the call banner comes from com.sd.ball (its floating-ball app), which
+            // also shows other floating things: there it counts only when it shows call text.
             if (pkg == phone || p.contains("bluetooth") || p.contains("btphone") || p.contains("phone") ||
-                p.contains("call") || p.contains("dial") || p.contains("telecom")) {
+                p.contains("call") || p.contains("dial") || p.contains("telecom") || showsCall(w)) {
                 if (popup == null && !CallState.fromWindow) describePopup(w)
                 popup = pkg
             }
@@ -361,6 +363,21 @@ class HomeGestureService : AccessibilityService() {
         }
     }
 
+    private val callWords = Regex("(?i)talking|calling|dialing|dialling|incoming|ringing|in call|on hold|in gesprek|\\+?\\d[\\d ()-]{6,}")
+
+    /** Whether a floating window shows call text: "Talking…", "Calling…" or a phone number. */
+    private fun showsCall(w: AccessibilityWindowInfo): Boolean {
+        var hit = false
+        fun walk(n: android.view.accessibility.AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || hit || depth > 12) return
+            val t = n.text?.toString()
+            if (!t.isNullOrBlank() && callWords.containsMatchIn(t)) { hit = true; return }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        try { walk(w.root, 0) } catch (e: Exception) {}
+        return hit
+    }
+
     /**
      * Write the pop-up's size and its buttons to the log, once when it appears, so a way to
      * shrink or hide it (a minimise button, say) can be found from the status screen.
@@ -371,8 +388,8 @@ class HomeGestureService : AccessibilityService() {
             w.getBoundsInScreen(r)
             val found = ArrayList<String>()
             fun walk(n: android.view.accessibility.AccessibilityNodeInfo?, depth: Int) {
-                if (n == null || depth > 12 || found.size > 14) return
-                if (n.isClickable) {
+                if (n == null || depth > 12 || found.size > 20) return
+                if (n.isClickable || n.viewIdResourceName != null) {
                     val id = n.viewIdResourceName?.substringAfter(":id/")
                     val t = (n.text ?: n.contentDescription)?.toString()?.take(20)
                     found.add(listOfNotNull(id, t).joinToString("/").ifEmpty { n.className?.toString()?.substringAfterLast('.') ?: "?" })
