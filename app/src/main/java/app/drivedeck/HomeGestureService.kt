@@ -340,6 +340,7 @@ class HomeGestureService : AccessibilityService() {
             val pkg = try { w.root?.packageName?.toString() } catch (e: Exception) { null } ?: continue
             if (pkg == packageName || pkg == "com.android.systemui") continue
             overlays.add("$pkg(${w.type})")
+            describeOverlay(pkg, w)
             val p = pkg.lowercase()
             // On the TBox the call banner comes from com.sd.ball (its floating-ball app), which
             // also shows other floating things: there it counts only when it shows call text.
@@ -360,6 +361,38 @@ class HomeGestureService : AccessibilityService() {
             CallState.windowPackage = popup
             Diag.log(if (now) "call pop-up seen: $popup" else "call pop-up gone")
             refreshCall()
+        }
+    }
+
+    private val describedOverlays = HashSet<String>()
+
+    /**
+     * Once per distinct floating window: its title, size, place and any text or view ids
+     * inside, so the TBox's call banner can be told apart from its other floating windows.
+     */
+    private fun describeOverlay(pkg: String, w: AccessibilityWindowInfo) {
+        try {
+            val r = android.graphics.Rect()
+            w.getBoundsInScreen(r)
+            val bits = ArrayList<String>()
+            var nodes = 0
+            fun walk(n: android.view.accessibility.AccessibilityNodeInfo?, depth: Int) {
+                if (n == null || depth > 12 || nodes > 60) return
+                nodes++
+                val id = n.viewIdResourceName?.substringAfter(":id/")
+                val t = (n.text ?: n.contentDescription)?.toString()?.take(18)
+                if ((id != null || !t.isNullOrBlank()) && bits.size < 10) bits.add(listOfNotNull(id, t).joinToString("="))
+                for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+            }
+            val root = w.root
+            walk(root, 0)
+            val key = "$pkg ${r.width()}x${r.height()} ${bits.joinToString(",")}"
+            if (!describedOverlays.add(key)) return
+            if (describedOverlays.size > 40) describedOverlays.clear()
+            Diag.log("window $pkg \"${w.title ?: ""}\" ${r.width()}x${r.height()} at ${r.left},${r.top}" +
+                (if (root == null) " (content hidden)" else ", $nodes parts: ${bits.joinToString(", ")}"))
+        } catch (e: Exception) {
+            Diag.log("window $pkg unreadable: ${e.javaClass.simpleName}")
         }
     }
 
